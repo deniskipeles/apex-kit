@@ -1,0 +1,53 @@
+name: OpenHands Rust Check
+
+on:
+  push:
+    branches:
+      - 'openhands/**'
+      - 'dev/**'
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: never # Keeps logs clean for OpenHands to read
+  CARGO_INCREMENTAL: "0" # Smaller target dir, no incremental artifacts to cache
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest # 4 vCPU, 16 GB RAM, 14 GB SSD scratch space
+    timeout-minutes: 90
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake perl pkg-config libssl-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & git dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          # Saved on every branch: debug pushes must reuse the previous run's
+          # artifacts, otherwise each iteration is a cold ~15 minute rebuild.
+          save-if: true
+
+      - name: Run cargo check
+        run: cargo check --workspace --all-targets
