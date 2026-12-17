@@ -30,12 +30,17 @@ matching `openhands/**` or `dev/**` (plus manual dispatch):
 | --- | --- | --- |
 | `check` | 1. `cargo fmt --all -- --check` | The tree is rustfmt-clean |
 | `check` | 2. `cargo check --workspace --all-targets` | Everything compiles, including tests/benches |
-| `check` | 3. `cargo test --workspace` | The ~301 Rust tests pass |
+| `check` | 3. `cargo test --workspace` | The Rust tests pass (**report-only for now**, see below) |
 | `pysuite` | 4. `cargo build -p apexkit-cli` (debug) | The binary builds |
 | `pysuite` | 5. `pytest -q` | The 127-test Python suite passes against that binary |
 
-The stages are strictly ordered: each step fails the job, and `pysuite` declares
-`needs: check`, so nothing downstream runs on a broken upstream stage.
+`fmt` and `check` are hard gates: each step fails the job. The `cargo test` step currently
+runs with `continue-on-error: true` because 16 tests fail on `main` for pre-existing reasons
+(listed in §2.3), so a red test stage must not block the Python suite. `pysuite` declares
+`needs: check`, so it only runs after fmt and check pass.
+
+When the test baseline is green: delete `continue-on-error` and add `needs: tests` so tests
+gate `pysuite`, which is the intended final ordering.
 
 ```bash
 # 1. Always work on a branch that matches the trigger pattern
@@ -142,6 +147,26 @@ the binary to a temp dir, boots it on a free port, and hits the HTTP API. It nev
 - If a run is queued/running and you already know the fix, just push; `concurrency` cancels
   the superseded run automatically.
 - Never conclude "it works" without a green run. Local reasoning is not verification.
+
+### 2.3 Known failing Rust tests (16) — do not re-diagnose these
+
+`cargo test --workspace --no-fail-fast` on `main` (2026-12-17) reports 16 failures. Four more
+were fixed as stale expectations: `admin_users_requires_admin` and
+`create_collection_requires_auth` (403 not 401), `admin_logs_listing` (queried `type=system`
+after writing an audit row), `graphql_status_query_works` (`_status` -> `status`).
+
+| Test(s) | File | Observed |
+| --- | --- | --- |
+| 7 search tests (`index_and_search_returns_matching_record`, `upsert_replaces_previous_document`, `delete_record_removes_from_index`, `index_batch_indexes_all_records`, `instant_search_returns_scored_snippets`, `numeric_field_is_searchable`, `search_is_prefix_and_case_insensitive`) | `apexkit-core/tests/search_test.rs` | Index returns 0 hits; the whole tantivy path fails, not one case |
+| `cors_preflight_allows_configured_methods`, `compression_negotiation_works`, `rate_limit_headers_are_present`, `tenant_header_for_unknown_tenant_returns_not_found` | `apexkit-api/tests/middleware_test.rs` | 405 on preflight, 500 on compressed response, missing rate-limit headers, 500 instead of 404 for unknown tenant |
+| `metrics_endpoint_responds`, `openapi_spec_is_served` | `apexkit-api/tests/system_routes_test.rs` | 501 from `/metrics`, non-JSON body from the OpenAPI route |
+| `test_policy_sql_compilation`, `test_log_directive_policies` | `apexkit-core/tests/policies.rs` | Compiled SQL shape drifted (`NOT (...)` handling) |
+| `local_storage_list_prefix_finds_files` | `apexkit-core/tests/realtime_storage_test.rs` | `NotFound` on a path the test assumes exists |
+
+The middleware and search failures look like real behaviour bugs, not stale expectations, so
+they need product decisions rather than blind test edits. **Rule: never make the suite green
+by adding `#[ignore]` or loosening assertions without saying so explicitly.** Instead, diff
+your run's failing set against this list; anything new is yours to fix.
 
 ## 3. Why CI instead of local builds
 
