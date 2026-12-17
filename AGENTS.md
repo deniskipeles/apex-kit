@@ -76,13 +76,14 @@ caches the registry + `target` between runs.
 - `CARGO_TERM_COLOR=never` keeps logs plain so failures are easy to read and grep.
 - Default features only. Do **not** add `--all-features` (pulls `cuda`, which no runner has)
   and do not add `--release` to this workflow.
-- A full cold `cargo check --workspace --all-targets` takes ~9 minutes on `ubuntu-latest`;
-  warm runs with the ~450 MB cache restored are a few minutes. The job timeout is 90 minutes.
+- Timings on `ubuntu-latest`: cold `cargo check --workspace --all-targets` ≈ 13 minutes;
+  warm run restoring the ~1.2 GB cache ≈ a few minutes. The job timeout is 90 minutes.
 - System packages the check needs: `cmake` + `perl` (protobuf-src / vendored OpenSSL build
   scripts), `nasm` (`rav1e`, pulled in by `image`'s `avif-encoder`, panics without it),
   `pkg-config`, `libssl-dev`. If a new dependency adds a C/asm build script, add the tool
   to that step rather than disabling features.
-- Last verified green: run `50071569909` (9m9s, cold cache) on `openhands/ci-check-workflow`.
+- Last verified green: run `50076873303` (13m14s, cold cache, seeded 1.19 GiB cache) on
+  `openhands/ci-check-workflow`.
 
 ## 5. Reading failures: common causes
 
