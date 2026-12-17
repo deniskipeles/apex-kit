@@ -8,18 +8,28 @@ Persistent working notes for AI agents on **apex-kit** (private repo: `deniskipe
 2. **NEVER run `cargo` locally** — not `cargo check`, not `cargo build`, not `cargo test`.
    Compiling this workspace locally OOMs the box and produces no useful signal.
 3. **NEVER build in release mode while debugging.** Release builds take 30+ minutes and
-   tell you nothing that `cargo check` does not.
-4. **All compilation and tests happen on GitHub Actions.** That is the only supported
-   verification loop: you push, you watch, you read the logs, you fix.
+   tell you nothing that `cargo check` or a debug build does not.
+4. **All Rust compilation and every test that runs the binary happen on GitHub Actions.**
+   That is the only supported verification loop: you push, you watch, you read the logs,
+   you fix.
+5. **Python tests run against the *debug* binary, never release.** The debug build is fast
+   and ~900 MB; release is not a debug tool.
 
 Allowed locally: reading/editing code, `rg`/`grep`/`find`, `git`, `gh`, YAML/JSON linting,
-and `npm` work inside `admin-ui/` when the task is frontend-only.
+and **all `admin-ui/` work** — it is plain JS/TS, so lint, typecheck and build locally
+whenever you touch it (see §2.1).
+
 
 ## 2. The CI loop (use this for every change)
 
 The check workflow is [`.github/workflows/openhands-dev.yml`](.github/workflows/openhands-dev.yml).
-It runs `cargo check --workspace --all-targets` on `ubuntu-latest` (4 vCPU / 16 GB RAM) and
-triggers on pushes to branches matching `openhands/**` or `dev/**` (plus manual dispatch).
+It runs two jobs on `ubuntu-latest` (4 vCPU / 16 GB RAM) and triggers on pushes to branches
+matching `openhands/**` or `dev/**` (plus manual dispatch):
+
+| Job | What it proves |
+| --- | --- |
+| `check` | `cargo check --workspace --all-targets` — everything compiles, including tests/benches |
+| `pysuite` | builds the **debug** binary, then runs the 127-test Python suite against it |
 
 ```bash
 # 1. Always work on a branch that matches the trigger pattern
@@ -42,6 +52,60 @@ gh run rerun <RUN_ID> --failed
 
 `gh` is authenticated via the `GITHUB_TOKEN` environment variable, so export it first if a
 command complains about auth: `export GH_TOKEN="$GITHUB_TOKEN"`.
+
+### 2.1 Admin UI — run this locally
+
+`admin-ui/` is plain TypeScript/React, so do not push and wait for CI to lint it. Run it
+here whenever you touch it, before you push:
+
+```bash
+cd admin-ui
+npm ci                 # once, or after package.json changes
+npm run lint           # eslint --max-warnings 0: warnings are failures too
+npx tsc --noEmit       # typecheck; the `build` script is vite-only and does NOT typecheck
+npm run build          # proves the bundle still builds
+```
+
+There is no unit-test runner wired up (`npm test` does not exist). "Tested" for the UI means
+lint + typecheck + build.
+
+**Known baseline on `main` (2026-12-17) — lint and typecheck are not clean yet:**
+
+| Check | Baseline | Notes |
+| --- | --- | --- |
+| `npm run build` | **passes** | The reliable gate; vite build takes ~5 s |
+| `npm run lint` | **fails**: 11 errors, 566 warnings | Mostly `no-case-declarations`; `--max-warnings 0` makes the warnings fatal |
+| `npx tsc --noEmit` | **fails**: 26 errors | Concentrated in `src/lib/apiClient.ts` |
+
+So the bar is **no new problems**, not a clean run. Compare before/after:
+
+```bash
+npm run lint > /tmp/lint.after 2>&1; npx tsc --noEmit > /tmp/tsc.after 2>&1
+grep -cE '^\s+[0-9]+:[0-9]+\s+error' /tmp/lint.after   # must not exceed 11
+grep -c 'error TS' /tmp/tsc.after                      # must not exceed 26
+```
+
+Fix anything you introduce. Do not mass-fix the existing backlog in an unrelated change, and
+never silence rules with blanket `eslint-disable`. CI does not lint the UI, so nothing else
+catches a regression here.
+
+### 2.2 Python suite — CI only, debug binary only
+
+The suite lives in `apexkit_tools/test/pysuite` and drives a **prebuilt** binary: it copies
+the binary to a temp dir, boots it on a free port, and hits the HTTP API. It never builds.
+
+- It runs in the `pysuite` job: `cargo build -p apexkit-cli` (debug), then `pytest -q` with
+  `APEXKIT_BIN` pointing at `target/debug/apexkit-cli`.
+- Measured on `ubuntu-latest`: the debug binary is **1.3 GB** (default debug info; `~900 MB`
+  is the ballpark only if debug info is stripped), the cold debug build is ~8 minutes, and
+  the 127 tests run in ~80 seconds.
+- **Never** run it locally and **never** point it at a release binary. If you need it here,
+  that means the environment has a binary from CI — otherwise it must wait for a run.
+- To narrow a CI run while debugging, temporarily add `-k <expr>` or a test path to the
+  `pytest` step (e.g. `pytest -q test_smoke_binary.py`), then revert before merging.
+- To read a failure: `gh run view <RUN_ID> --log-failed` shows the pytest traceback plus the
+  server's own log tail, because `harness.py` surfaces it on boot failure.
+
 
 **Iteration etiquette**
 
@@ -71,19 +135,24 @@ caches the registry + `target` between runs.
   and every later run recompiles the rest. Only green runs may seed the cache.
 - If the cache ever looks poisoned (warm runs still take ~13 min), wipe and re-seed:
   `gh cache delete --all`, then push to a branch and let one green run finish.
+- Each job keeps its own cache (`...-check-...` 1.19 GiB, `...-pysuite-...` 1.76 GiB). The
+  repo budget is 10 GiB; if it fills, `gh cache list` then `gh cache delete <id>`.
 - `CARGO_INCREMENTAL=0` keeps `target/` small in CI; incremental compilation only helps
   repeated local compiles, which we never do.
 - `CARGO_TERM_COLOR=never` keeps logs plain so failures are easy to read and grep.
 - Default features only. Do **not** add `--all-features` (pulls `cuda`, which no runner has)
   and do not add `--release` to this workflow.
-- Timings on `ubuntu-latest`: cold `cargo check --workspace --all-targets` ≈ 13 minutes;
-  warm run restoring the ~1.2 GB cache ≈ 4 minutes. The job timeout is 90 minutes.
+- Timings on `ubuntu-latest` (cold cache, 2026-12-17): `check` job 10m35s (`cargo check`
+  ≈ 13 min on a fully cold cache, ≈ 4 min warm); `pysuite` job 12m58s of which ~8 min is the
+  debug build and ~80 s is the tests. Job timeouts: 90 min (`check`), 120 min (`pysuite`).
+- Both jobs share one `concurrency` group, so a new push cancels the previous run of both.
 - System packages the check needs: `cmake` + `perl` (protobuf-src / vendored OpenSSL build
   scripts), `nasm` (`rav1e`, pulled in by `image`'s `avif-encoder`, panics without it),
   `pkg-config`, `libssl-dev`. If a new dependency adds a C/asm build script, add the tool
   to that step rather than disabling features.
-- Verified on `openhands/ci-check-workflow`: run `50076873303` cold 13m14s (seeded the
-  1.19 GiB cache), run `50079918485` warm 3m54s. Both green.
+- Verified: run `50076873303` cold 13m14s (seeded the 1.19 GiB `check` cache), run
+  `50079918485` warm 3m54s. `pysuite` verified by run `50116598865` — both jobs green,
+  127 tests passed.
 
 ## 5. Reading failures: common causes
 
@@ -96,6 +165,9 @@ caches the registry + `target` between runs.
 | `openssl-sys` build failure | vendored OpenSSL needs perl + make | Same step; add `nasm` only if a target actually requires it |
 | `failed to download` / `ort-sys` fetch errors | Transient network | `gh run rerun <RUN_ID> --failed` |
 | `error[E0xxx]` | Real compile error | Fix the code; this is the signal you came for |
+| `RuntimeError: ApexKit exited early` / `did not become ready` | The debug binary crashed on boot; the harness prints its log tail | Read that tail — usually a missing `static/` asset or a bad env default |
+| `pytest` skips with "no ApexKit binary available" | `APEXKIT_BIN` not set or the build step produced no binary | Check the `Build debug binary` step; the path is `target/debug/apexkit-cli` |
+| `No space left on device` in `pysuite` | 900 MB debug binary + debug `target/` | Keep the disk-free step; do not add `--all-features` or release builds |
 | Warning-only output, exit 0 | Success | Read warnings; fix anything you introduced |
 
 ## 6. Branch, commit, and PR conventions
@@ -115,6 +187,8 @@ caches the registry + `target` between runs.
   `proto/replication.proto` with `protobuf-src`.
 - `crates/apexkit-core` — DB traits, scripting (rquickjs/Boa), Tantivy search, crypto, S3.
 - `crates/apexkit-vector` — Candle + `ort` embedding/vector index.
-- `admin-ui/` — React 19 + Vite + Tailwind dashboard (`npm install && npm run build`).
+- `admin-ui/` (i.e. `apex-kit/admin-ui/*`) — React 19 + Vite + Tailwind dashboard. All of it
+  is linted/typechecked/built locally, see §2.1.
 - `.github/workflows/build.yml` — release builds on `v*` tags only. Not a debug tool.
-- `.github/workflows/openhands-dev.yml` — the check workflow described above.
+- `.github/workflows/openhands-dev.yml` — the `check` + `pysuite` jobs described above.
+- `apexkit_tools/test/pysuite/` — 127 pytest tests that boot a prebuilt binary (CI only).

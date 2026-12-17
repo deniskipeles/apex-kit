@@ -55,3 +55,56 @@ jobs:
 
       - name: Run cargo check
         run: cargo check --workspace --all-targets
+
+  pysuite:
+    name: Python suite (debug binary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake perl nasm pkg-config libssl-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & git dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: true
+
+      # Debug, never release: the suite only needs a working binary to boot.
+      - name: Build debug binary
+        run: cargo build -p apexkit-cli
+
+      - name: Verify the binary
+        run: |
+          ls -lh target/debug/apexkit-cli
+          df -h /
+          target/debug/apexkit-cli --version
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: pip install --quiet pytest requests
+
+      - name: Run pysuite against the debug binary
+        working-directory: apexkit_tools/test/pysuite
+        env:
+          APEXKIT_BIN: ${{ github.workspace }}/target/debug/apexkit-cli
+        run: pytest -q
+
