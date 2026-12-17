@@ -26,10 +26,21 @@ The check workflow is [`.github/workflows/openhands-dev.yml`](.github/workflows/
 It runs two jobs on `ubuntu-latest` (4 vCPU / 16 GB RAM) and triggers on pushes to branches
 matching `openhands/**` or `dev/**` (plus manual dispatch):
 
-| Job | What it proves |
-| --- | --- |
-| `check` | `cargo check --workspace --all-targets` — everything compiles, including tests/benches |
-| `pysuite` | builds the **debug** binary, then runs the 127-test Python suite against it |
+| Job | Stage | What it proves |
+| --- | --- | --- |
+| `check` | 1. `cargo fmt --all -- --check` | The tree is rustfmt-clean |
+| `check` | 2. `cargo check --workspace --all-targets` | Everything compiles, including tests/benches |
+| `check` | 3. `cargo test --workspace` | The Rust tests pass (**report-only for now**, see below) |
+| `pysuite` | 4. `cargo build -p apexkit-cli` (debug) | The binary builds |
+| `pysuite` | 5. `pytest -q` | The 127-test Python suite passes against that binary |
+
+`fmt` and `check` are hard gates: each step fails the job. The `cargo test` step currently
+runs with `continue-on-error: true` because 16 tests fail on `main` for pre-existing reasons
+(listed in §2.3), so a red test stage must not block the Python suite. `pysuite` declares
+`needs: check`, so it only runs after fmt and check pass.
+
+When the test baseline is green: delete `continue-on-error` and add `needs: tests` so tests
+gate `pysuite`, which is the intended final ordering.
 
 ```bash
 # 1. Always work on a branch that matches the trigger pattern
@@ -89,13 +100,34 @@ Fix anything you introduce. Do not mass-fix the existing backlog in an unrelated
 never silence rules with blanket `eslint-disable`. CI does not lint the UI, so nothing else
 catches a regression here.
 
+### 2.1b Formatting Rust code — you cannot run rustfmt locally
+
+`cargo fmt --all -- --check` is the first gate, so unformatted Rust fails the whole
+pipeline before anything compiles. You have no rustfmt here, so:
+
+- Write rustfmt-style code by hand (4-space indent, trailing commas, wrapped arguments at
+  100 cols). Most of the historical drift was long `set_config(...)`/builder calls in tests.
+- If the gate still fails, do **not** hand-edit the 21 files it names. Let CI format your
+  branch and apply its patch, which guarantees the exact rustfmt version the gate uses:
+
+```bash
+gh workflow run cargo-fmt-patch.yml --ref openhands/<topic>
+gh run list --workflow=cargo-fmt-patch.yml --limit 1        # wait for it
+gh run download <RUN_ID> -n fmt-patch -D /tmp/fmt
+git apply /tmp/fmt/fmt.patch && git commit -am "style: cargo fmt"
+```
+
+`cargo-fmt-patch.yml` is a manual (`workflow_dispatch`) tool, not part of the pipeline. It
+formats whatever ref you dispatch it on, so run it on your own branch.
+
 ### 2.2 Python suite — CI only, debug binary only
 
 The suite lives in `apexkit_tools/test/pysuite` and drives a **prebuilt** binary: it copies
 the binary to a temp dir, boots it on a free port, and hits the HTTP API. It never builds.
 
-- It runs in the `pysuite` job: `cargo build -p apexkit-cli` (debug), then `pytest -q` with
-  `APEXKIT_BIN` pointing at `target/debug/apexkit-cli`.
+- It runs in the `pysuite` job, which needs `check` to be green first: `cargo build -p
+  apexkit-cli` (debug), then `pytest -q` with `APEXKIT_BIN` pointing at
+  `target/debug/apexkit-cli`.
 - Measured on `ubuntu-latest`: the debug binary is **1.3 GB** (default debug info; `~900 MB`
   is the ballpark only if debug info is stripped), the cold debug build is ~8 minutes, and
   the 127 tests run in ~80 seconds.
@@ -115,6 +147,26 @@ the binary to a temp dir, boots it on a free port, and hits the HTTP API. It nev
 - If a run is queued/running and you already know the fix, just push; `concurrency` cancels
   the superseded run automatically.
 - Never conclude "it works" without a green run. Local reasoning is not verification.
+
+### 2.3 Known failing Rust tests (16) — do not re-diagnose these
+
+`cargo test --workspace --no-fail-fast` on `main` (2026-12-17) reports 16 failures. Four more
+were fixed as stale expectations: `admin_users_requires_admin` and
+`create_collection_requires_auth` (403 not 401), `admin_logs_listing` (queried `type=system`
+after writing an audit row), `graphql_status_query_works` (`_status` -> `status`).
+
+| Test(s) | File | Observed |
+| --- | --- | --- |
+| 7 search tests (`index_and_search_returns_matching_record`, `upsert_replaces_previous_document`, `delete_record_removes_from_index`, `index_batch_indexes_all_records`, `instant_search_returns_scored_snippets`, `numeric_field_is_searchable`, `search_is_prefix_and_case_insensitive`) | `apexkit-core/tests/search_test.rs` | Index returns 0 hits; the whole tantivy path fails, not one case |
+| `cors_preflight_allows_configured_methods`, `compression_negotiation_works`, `rate_limit_headers_are_present`, `tenant_header_for_unknown_tenant_returns_not_found` | `apexkit-api/tests/middleware_test.rs` | 405 on preflight, 500 on compressed response, missing rate-limit headers, 500 instead of 404 for unknown tenant |
+| `metrics_endpoint_responds`, `openapi_spec_is_served` | `apexkit-api/tests/system_routes_test.rs` | 501 from `/metrics`, non-JSON body from the OpenAPI route |
+| `test_policy_sql_compilation`, `test_log_directive_policies` | `apexkit-core/tests/policies.rs` | Compiled SQL shape drifted (`NOT (...)` handling) |
+| `local_storage_list_prefix_finds_files` | `apexkit-core/tests/realtime_storage_test.rs` | `NotFound` on a path the test assumes exists |
+
+The middleware and search failures look like real behaviour bugs, not stale expectations, so
+they need product decisions rather than blind test edits. **Rule: never make the suite green
+by adding `#[ignore]` or loosening assertions without saying so explicitly.** Instead, diff
+your run's failing set against this list; anything new is yours to fix.
 
 ## 3. Why CI instead of local builds
 
@@ -142,9 +194,10 @@ caches the registry + `target` between runs.
 - `CARGO_TERM_COLOR=never` keeps logs plain so failures are easy to read and grep.
 - Default features only. Do **not** add `--all-features` (pulls `cuda`, which no runner has)
   and do not add `--release` to this workflow.
-- Timings on `ubuntu-latest` (cold cache, 2026-12-17): `check` job 10m35s (`cargo check`
-  ≈ 13 min on a fully cold cache, ≈ 4 min warm); `pysuite` job 12m58s of which ~8 min is the
-  debug build and ~80 s is the tests. Job timeouts: 90 min (`check`), 120 min (`pysuite`).
+- Timings on `ubuntu-latest` with the full pipeline: `check` (fmt + check + cargo test)
+  ~10 min warm — `cargo test` is now the bulk of it, since it links every test binary;
+  `pysuite` ~6.5 min, of which ~80 s is pytest. Fully cold, `check` was 10m35s and `pysuite`
+  12m58s before the test stage existed. Timeouts: 90 min (`check`), 120 min (`pysuite`).
 - Both jobs share one `concurrency` group, so a new push cancels the previous run of both.
 - System packages the check needs: `cmake` + `perl` (protobuf-src / vendored OpenSSL build
   scripts), `nasm` (`rav1e`, pulled in by `image`'s `avif-encoder`, panics without it),

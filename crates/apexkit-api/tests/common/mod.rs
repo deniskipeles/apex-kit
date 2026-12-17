@@ -12,10 +12,10 @@ use apexkit_core::database::sqlite::connections::ApexKit;
 use apexkit_core::database::traits::{Db, VectorProvider};
 use apexkit_core::security::vault::{MasterKey, Vault};
 use apexkit_core::workers::{Job, JobContext, JobQueue};
+use axum::Router;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
-use axum::Router;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use moka::future::Cache;
 use rusqlite::Connection;
@@ -152,21 +152,17 @@ pub async fn setup_test_state(base_path: &std::path::Path) -> AppState {
     let (db_event_tx, _db_event_rx) = broadcast::channel(100);
 
     let empty_schema = async_graphql::dynamic::Schema::build("Query", None, None)
-        .register(
-            async_graphql::dynamic::Object::new("Query").field(
-                async_graphql::dynamic::Field::new(
-                    "status",
-                    async_graphql::dynamic::TypeRef::named(
-                        async_graphql::dynamic::TypeRef::STRING,
-                    ),
-                    |_| {
-                        async_graphql::dynamic::FieldFuture::new(async {
-                            Ok(Some(async_graphql::Value::from("Initializing...")))
-                        })
-                    },
-                ),
+        .register(async_graphql::dynamic::Object::new("Query").field(
+            async_graphql::dynamic::Field::new(
+                "status",
+                async_graphql::dynamic::TypeRef::named(async_graphql::dynamic::TypeRef::STRING),
+                |_| {
+                    async_graphql::dynamic::FieldFuture::new(async {
+                        Ok(Some(async_graphql::Value::from("Initializing...")))
+                    })
+                },
             ),
-        )
+        ))
         .finish()
         .unwrap();
 
@@ -251,7 +247,8 @@ pub fn json_request(method: &str, uri: &str, body: &Value, token: Option<&str>) 
     if let Some(t) = token {
         b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
     }
-    b.body(Body::from(serde_json::to_vec(body).unwrap())).unwrap()
+    b.body(Body::from(serde_json::to_vec(body).unwrap()))
+        .unwrap()
 }
 
 pub fn get_request(uri: &str, token: Option<&str>) -> Request<Body> {
@@ -268,7 +265,13 @@ pub fn get_request(uri: &str, token: Option<&str>) -> Request<Body> {
 /// Logs in as the seeded admin and returns a bearer token.
 pub async fn admin_token(state: &AppState) -> String {
     let hash = apexkit_core::auth::hash_password("password").unwrap();
-    if state.db.get_user_by_email("admin@apexkit.io").await.unwrap().is_none() {
+    if state
+        .db
+        .get_user_by_email("admin@apexkit.io")
+        .await
+        .unwrap()
+        .is_none()
+    {
         state
             .db
             .create_user("admin@apexkit.io", &hash, "admin", None)

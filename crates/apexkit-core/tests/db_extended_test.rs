@@ -39,10 +39,7 @@ async fn collection_and_record_full_lifecycle() {
         .unwrap();
     assert_eq!(updated.data["title"], "Updated");
 
-    let listed = db
-        .list_records(col_id, Default::default())
-        .await
-        .unwrap();
+    let listed = db.list_records(col_id, Default::default()).await.unwrap();
     assert_eq!(listed.total, 1);
 
     db.delete_record(col_id, rec_id).await.unwrap();
@@ -89,8 +86,14 @@ async fn relation_creation_and_lookup() {
         .await
         .unwrap();
 
-    let author_id = db.create_record(authors, &json!({"title": "Jane"})).await.unwrap();
-    let book_id = db.create_record(books, &json!({"title": "Book"})).await.unwrap();
+    let author_id = db
+        .create_record(authors, &json!({"title": "Jane"}))
+        .await
+        .unwrap();
+    let book_id = db
+        .create_record(books, &json!({"title": "Book"}))
+        .await
+        .unwrap();
 
     db.create_relation(books, book_id, authors, author_id, "author")
         .await
@@ -106,7 +109,12 @@ async fn relation_creation_and_lookup() {
     db.delete_relation(books, book_id, authors, author_id, "author")
         .await
         .unwrap();
-    assert!(db.get_related_ids(books, book_id, "author").await.unwrap().is_empty());
+    assert!(
+        db.get_related_ids(books, book_id, "author")
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -128,7 +136,10 @@ async fn user_lifecycle() {
     db.update_user(u.id, None, Some("admin".into()), None, None)
         .await
         .unwrap();
-    assert_eq!(db.get_user_by_email("a@b.com").await.unwrap().unwrap().role, "admin");
+    assert_eq!(
+        db.get_user_by_email("a@b.com").await.unwrap().unwrap().role,
+        "admin"
+    );
 
     let batch = db.get_users_by_ids(&[u.id]).await.unwrap();
     assert_eq!(batch.len(), 1);
@@ -155,9 +166,19 @@ async fn tenant_lifecycle() {
     db.update_tenant_status("t1", "suspended").await.unwrap();
     assert_eq!(db.get_tenant_status("t1").await.unwrap(), "suspended");
 
-    db.update_tenant_full("t1", Some("Renamed".into()), None, None, Some(50), None, None, None, None)
-        .await
-        .unwrap();
+    db.update_tenant_full(
+        "t1",
+        Some("Renamed".into()),
+        None,
+        None,
+        Some(50),
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let t = &db.list_tenants().await.unwrap()[0];
     assert_eq!(t.name.as_deref(), Some("Renamed"));
     assert_eq!(t.stats.max_vectors, 50);
@@ -306,7 +327,11 @@ async fn file_metadata_lifecycle() {
     let meta = db.get_file_metadata(id).await.unwrap().unwrap();
     assert_eq!(meta.original_name, "orig.txt");
 
-    let by_name = db.get_file_by_filename("stored.txt").await.unwrap().unwrap();
+    let by_name = db
+        .get_file_by_filename("stored.txt")
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(by_name.id, id);
 
     assert_eq!(db.list_files(10, 0).await.unwrap().len(), 1);
@@ -321,11 +346,19 @@ async fn file_metadata_lifecycle() {
 async fn config_encrypted_round_trip() {
     let (dir, db) = fresh_db("configs").await;
 
-    db.set_config("plain", &json!("value"), false).await.unwrap();
+    db.set_config("plain", &json!("value"), false)
+        .await
+        .unwrap();
     db.set_config("secret", &json!("shh"), true).await.unwrap();
 
-    assert_eq!(db.get_config("plain").await.unwrap().unwrap(), json!("value"));
-    assert_eq!(db.get_config("secret").await.unwrap().unwrap(), json!("shh"));
+    assert_eq!(
+        db.get_config("plain").await.unwrap().unwrap(),
+        json!("value")
+    );
+    assert_eq!(
+        db.get_config("secret").await.unwrap().unwrap(),
+        json!("shh")
+    );
 
     let items = db.list_configs().await.unwrap();
     assert_eq!(items.len(), 2);
@@ -345,7 +378,9 @@ async fn audit_and_paginated_logs() {
     db.log_audit_event("info", "created", "test", Some(json!({"x": 1})))
         .await
         .unwrap();
-    db.log_system_event("warn", "engine", "slow query").await.unwrap();
+    db.log_system_event("warn", "engine", "slow query")
+        .await
+        .unwrap();
 
     let logs = db.list_audit_logs().await.unwrap();
     assert_eq!(logs.len(), 1);

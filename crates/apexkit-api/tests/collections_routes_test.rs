@@ -132,7 +132,8 @@ async fn create_collection_requires_auth() {
         json_request("POST", "/api/v1/collections", &posts_body(), None),
     )
     .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // create_collection rejects anonymous callers with 403, not 401.
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

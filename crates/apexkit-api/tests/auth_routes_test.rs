@@ -28,7 +28,11 @@ async fn register_then_login_round_trip() {
     // Enable public registration via the config store.
     state
         .db
-        .set_config("general", &json!({"allow_public_registration": true}), false)
+        .set_config(
+            "general",
+            &json!({"allow_public_registration": true}),
+            false,
+        )
         .await
         .unwrap();
 
@@ -62,7 +66,11 @@ async fn register_duplicate_user_is_rejected() {
     let (dir, state, app) = fresh_app("auth_reg_dup").await;
     state
         .db
-        .set_config("general", &json!({"allow_public_registration": true}), false)
+        .set_config(
+            "general",
+            &json!({"allow_public_registration": true}),
+            false,
+        )
         .await
         .unwrap();
 
@@ -130,7 +138,11 @@ async fn public_registration_cannot_self_assign_admin() {
     let (dir, state, app) = fresh_app("auth_reg_admin").await;
     state
         .db
-        .set_config("general", &json!({"allow_public_registration": true}), false)
+        .set_config(
+            "general",
+            &json!({"allow_public_registration": true}),
+            false,
+        )
         .await
         .unwrap();
 

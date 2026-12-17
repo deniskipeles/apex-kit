@@ -35,9 +35,15 @@ async fn api_key_create_verify_delete() {
 
     assert_eq!(db.list_api_keys().await.unwrap().len(), 1);
 
-    db.update_api_key(key.id, Some("Renamed".into()), Some("disabled".into()), None, None)
-        .await
-        .unwrap();
+    db.update_api_key(
+        key.id,
+        Some("Renamed".into()),
+        Some("disabled".into()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let keys = db.list_api_keys().await.unwrap();
     assert_eq!(keys[0].name, "Renamed");
     assert_eq!(keys[0].status, "disabled");
@@ -55,7 +61,10 @@ async fn vector_save_has_and_fetch() {
         .create_collection("docs", &Some(parse_schema(simple_schema())), None)
         .await
         .unwrap();
-    let rec_id = db.create_record(col_id, &json!({"title": "doc"})).await.unwrap();
+    let rec_id = db
+        .create_record(col_id, &json!({"title": "doc"}))
+        .await
+        .unwrap();
 
     let vec = vec![0.1f32, 0.2, 0.3, 0.4];
     db.save_vector(col_id, rec_id, "embedding", vec.clone(), "model-x")

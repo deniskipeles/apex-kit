@@ -43,7 +43,10 @@ fn missing_required_field_is_reported() {
     let data = json!({});
     let errs = validate_record(&schema, &data).unwrap_err();
     assert_eq!(errs.len(), 1);
-    assert_eq!(errs[0], ValidationError::MissingRequiredField("title".into()));
+    assert_eq!(
+        errs[0],
+        ValidationError::MissingRequiredField("title".into())
+    );
 }
 
 #[test]
@@ -153,7 +156,8 @@ fn blob_field_requires_valid_base64() {
 #[test]
 fn relation_field_rejects_arrays() {
     let mut s = CollectionSchema::default();
-    s.fields.insert("author".to_string(), field(FieldType::Relation, true));
+    s.fields
+        .insert("author".to_string(), field(FieldType::Relation, true));
     let errs = validate_record(&s, &json!({"author": [1, 2]})).unwrap_err();
     assert!(matches!(errs[0], ValidationError::InvalidType(_, _)));
 }
@@ -169,10 +173,15 @@ fn sanitize_strips_unknown_fields() {
 #[test]
 fn sanitize_coerces_numeric_strings_for_relations() {
     let mut s = CollectionSchema::default();
-    s.fields.insert("author".to_string(), field(FieldType::Relation, true));
+    s.fields
+        .insert("author".to_string(), field(FieldType::Relation, true));
     let mut data = json!({"author": "42"});
     sanitize_and_validate(&s, &mut data).unwrap();
-    assert_eq!(data["author"], json!(42), "string id must be coerced to number");
+    assert_eq!(
+        data["author"],
+        json!(42),
+        "string id must be coerced to number"
+    );
 }
 
 #[test]

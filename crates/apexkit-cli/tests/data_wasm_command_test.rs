@@ -102,6 +102,9 @@ fn restore_requires_confirmation_or_yes() {
     let dir = temp_workdir("restore_missing");
     // Restoring a non-existent archive must fail cleanly.
     let out = run_in(&dir, &["restore", "nope.tar.gz", "-y"]);
-    assert!(!out.status.success(), "restoring a missing archive must fail");
+    assert!(
+        !out.status.success(),
+        "restoring a missing archive must fail"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

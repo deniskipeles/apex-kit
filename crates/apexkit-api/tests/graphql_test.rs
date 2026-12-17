@@ -45,9 +45,7 @@ async fn schema_exposes_collection_type_and_query() {
     let schema = full_schema(&state).await;
 
     // Introspect the generated type name for the collection.
-    let introspect = schema
-        .execute("{ __schema { types { name } } }")
-        .await;
+    let introspect = schema.execute("{ __schema { types { name } } }").await;
     let data = introspect.data.into_json().unwrap();
     let names: Vec<String> = data["__schema"]["types"]
         .as_array()
@@ -77,7 +75,10 @@ async fn graphql_users_query_requires_policy() {
     let res = schema
         .execute(Request::new("{ _users { total items { id email } } }"))
         .await;
-    assert!(!res.errors.is_empty(), "unauthenticated _users must be denied");
+    assert!(
+        !res.errors.is_empty(),
+        "unauthenticated _users must be denied"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -90,9 +91,7 @@ async fn graphql_users_query_with_admin_claims_succeeds() {
 
     let claims = apexkit_core::auth::decode_jwt(&_token).unwrap();
     let res = schema
-        .execute(
-            Request::new("{ _users { total items { id email role } } }").data(claims),
-        )
+        .execute(Request::new("{ _users { total items { id email role } } }").data(claims))
         .await;
     assert!(res.errors.is_empty(), "errors: {:?}", res.errors);
     let data = res.data.into_json().unwrap();

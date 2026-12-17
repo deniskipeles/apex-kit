@@ -9,7 +9,7 @@
 use apexkit_core::database::sqlite::connections::ApexKit;
 use apexkit_core::database::traits::{Db, VectorProvider};
 use rusqlite::Connection;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -67,13 +67,7 @@ pub fn temp_dir(tag: &str) -> PathBuf {
 /// Opens the five logical databases and applies the production setup.
 pub fn open_databases(
     base: &std::path::Path,
-) -> (
-    Connection,
-    Connection,
-    Connection,
-    Connection,
-    Connection,
-) {
+) -> (Connection, Connection, Connection, Connection, Connection) {
     use apexkit_core::database::sqlite::setup::{
         apply_pragmas, setup_core, setup_data, setup_logs, setup_sys, setup_vectors,
     };

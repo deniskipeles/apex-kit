@@ -44,7 +44,10 @@ async fn create_get_update_delete_record() {
 
     let (status, got) = send(
         &app,
-        common::get_request(&format!("/api/v1/collections/posts/records/{id}"), Some(&token)),
+        common::get_request(
+            &format!("/api/v1/collections/posts/records/{id}"),
+            Some(&token),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -77,7 +80,10 @@ async fn create_get_update_delete_record() {
 
     let (status, _) = send(
         &app,
-        common::get_request(&format!("/api/v1/collections/posts/records/{id}"), Some(&token)),
+        common::get_request(
+            &format!("/api/v1/collections/posts/records/{id}"),
+            Some(&token),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);

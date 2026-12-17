@@ -49,7 +49,11 @@ fn user_create_rejects_duplicate_email() {
 
     let out = run_in(&dir, &args);
     assert!(!out.status.success(), "duplicate create should fail");
-    assert!(stderr(&out).contains("already exists"), "stderr: {}", stderr(&out));
+    assert!(
+        stderr(&out).contains("already exists"),
+        "stderr: {}",
+        stderr(&out)
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -80,10 +84,7 @@ fn user_create_rejects_invalid_email() {
 #[test]
 fn user_create_generates_password_when_omitted() {
     let dir = temp_workdir("user_genpw");
-    let out = run_in(
-        &dir,
-        &["user", "create", "--email", "gen@apexkit.io"],
-    );
+    let out = run_in(&dir, &["user", "create", "--email", "gen@apexkit.io"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let s = stdout(&out);
     assert!(
@@ -121,12 +122,13 @@ fn user_reset_password_succeeds_for_existing_user() {
 #[test]
 fn user_reset_password_unknown_user_fails() {
     let dir = temp_workdir("user_reset_missing");
-    let out = run_in(
-        &dir,
-        &["user", "reset-password", "ghost@apexkit.io", "x"],
-    );
+    let out = run_in(&dir, &["user", "reset-password", "ghost@apexkit.io", "x"]);
     assert!(!out.status.success());
-    assert!(stderr(&out).contains("not found"), "stderr: {}", stderr(&out));
+    assert!(
+        stderr(&out).contains("not found"),
+        "stderr: {}",
+        stderr(&out)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

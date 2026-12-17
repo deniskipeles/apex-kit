@@ -102,7 +102,10 @@ async fn local_storage_save_get_delete() {
     let storage = LocalStorage::new(dir.to_str().unwrap(), "/files/").await;
 
     let name = "hello.txt";
-    storage.save(name, b"hello world", "text/plain").await.unwrap();
+    storage
+        .save(name, b"hello world", "text/plain")
+        .await
+        .unwrap();
     assert_eq!(storage.get(name).await.unwrap(), b"hello world");
 
     storage.delete(name).await.unwrap();
@@ -128,7 +131,10 @@ async fn local_storage_list_prefix_finds_files() {
     let storage = LocalStorage::new(dir.to_str().unwrap(), "/files/").await;
 
     storage.save("a/one.txt", b"1", "text/plain").await.unwrap();
-    storage.save("a/two.txt", b"22", "text/plain").await.unwrap();
+    storage
+        .save("a/two.txt", b"22", "text/plain")
+        .await
+        .unwrap();
 
     let listed = storage.list_prefix("a").await.unwrap();
     let names: Vec<String> = listed.iter().map(|(n, _, _)| n.clone()).collect();
@@ -172,6 +178,8 @@ async fn local_embedder_returns_384_dim_vector() {
 async fn remote_embedder_without_key_errors() {
     use apexkit_core::embeddings::{EmbedderProvider, EmbedderService};
     let svc = EmbedderService::new();
-    let res = svc.generate("hi", EmbedderProvider::HuggingFace, None).await;
+    let res = svc
+        .generate("hi", EmbedderProvider::HuggingFace, None)
+        .await;
     assert!(res.is_err(), "missing API key must be an error");
 }

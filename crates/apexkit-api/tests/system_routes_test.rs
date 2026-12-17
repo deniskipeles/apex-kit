@@ -41,12 +41,12 @@ async fn openapi_spec_is_served() {
 #[tokio::test]
 async fn graphql_status_query_works() {
     let (dir, _state, app) = fresh_app("graphql").await;
-    let req = json_request("POST", "/graphql", &json!({"query": "{ _status }"}), None);
+    let req = json_request("POST", "/graphql", &json!({"query": "{ status }"}), None);
     let (status, body) = send(&app, req).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
-        body["data"]["_status"].is_string(),
-        "expected a _status string, got {body}"
+        body["data"]["status"].is_string(),
+        "expected a status string, got {body}"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
