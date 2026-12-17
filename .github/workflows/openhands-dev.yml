@@ -65,7 +65,9 @@ jobs:
         run: cargo check --workspace --all-targets
 
       - name: Tests (cargo test)
-        run: cargo test --workspace
+        # --no-fail-fast: report every failing test binary in one run instead of
+        # stopping at the first, so a single iteration shows the full failure set.
+        run: cargo test --workspace --no-fail-fast
 
   pysuite:
     name: Python suite (debug binary)

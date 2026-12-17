@@ -24,7 +24,9 @@ async fn admin_users_list() {
 async fn admin_users_requires_admin() {
     let (dir, _state, app) = fresh_app("admin_users_403").await;
     let (status, _body) = send(&app, get_request("/api/v1/admin/users", None)).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // The handler accepts anonymous claims and denies them in the policy check,
+    // so an unauthenticated caller gets 403, not 401.
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -227,7 +229,12 @@ async fn admin_logs_listing() {
         .await
         .unwrap();
 
-    let (status, body) = send(&app, get_request("/api/v1/admin/logs", Some(&token))).await;
+    // log_audit_event writes to _audit_logs; the endpoint defaults to type=system.
+    let (status, body) = send(
+        &app,
+        get_request("/api/v1/admin/logs?type=audit", Some(&token)),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert!(body["items"].is_array());
     assert!(body["total"].as_i64().unwrap() >= 1);
