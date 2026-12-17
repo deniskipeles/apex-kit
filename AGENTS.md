@@ -135,6 +135,8 @@ caches the registry + `target` between runs.
   and every later run recompiles the rest. Only green runs may seed the cache.
 - If the cache ever looks poisoned (warm runs still take ~13 min), wipe and re-seed:
   `gh cache delete --all`, then push to a branch and let one green run finish.
+- Each job keeps its own cache (`...-check-...` 1.19 GiB, `...-pysuite-...` 1.76 GiB). The
+  repo budget is 10 GiB; if it fills, `gh cache list` then `gh cache delete <id>`.
 - `CARGO_INCREMENTAL=0` keeps `target/` small in CI; incremental compilation only helps
   repeated local compiles, which we never do.
 - `CARGO_TERM_COLOR=never` keeps logs plain so failures are easy to read and grep.
