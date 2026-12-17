@@ -194,9 +194,10 @@ caches the registry + `target` between runs.
 - `CARGO_TERM_COLOR=never` keeps logs plain so failures are easy to read and grep.
 - Default features only. Do **not** add `--all-features` (pulls `cuda`, which no runner has)
   and do not add `--release` to this workflow.
-- Timings on `ubuntu-latest` (cold cache, 2026-12-17): `check` job 10m35s (`cargo check`
-  ≈ 13 min on a fully cold cache, ≈ 4 min warm); `pysuite` job 12m58s of which ~8 min is the
-  debug build and ~80 s is the tests. Job timeouts: 90 min (`check`), 120 min (`pysuite`).
+- Timings on `ubuntu-latest` with the full pipeline: `check` (fmt + check + cargo test)
+  ~10 min warm — `cargo test` is now the bulk of it, since it links every test binary;
+  `pysuite` ~6.5 min, of which ~80 s is pytest. Fully cold, `check` was 10m35s and `pysuite`
+  12m58s before the test stage existed. Timeouts: 90 min (`check`), 120 min (`pysuite`).
 - Both jobs share one `concurrency` group, so a new push cancels the previous run of both.
 - System packages the check needs: `cmake` + `perl` (protobuf-src / vendored OpenSSL build
   scripts), `nasm` (`rav1e`, pulled in by `image`'s `avif-encoder`, panics without it),
