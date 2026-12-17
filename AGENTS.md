@@ -94,8 +94,11 @@ catches a regression here.
 The suite lives in `apexkit_tools/test/pysuite` and drives a **prebuilt** binary: it copies
 the binary to a temp dir, boots it on a free port, and hits the HTTP API. It never builds.
 
-- It runs in the `pysuite` job: `cargo build -p apexkit-cli` (debug, ~900 MB), then
-  `pytest -q` with `APEXKIT_BIN` pointing at `target/debug/apexkit-cli`.
+- It runs in the `pysuite` job: `cargo build -p apexkit-cli` (debug), then `pytest -q` with
+  `APEXKIT_BIN` pointing at `target/debug/apexkit-cli`.
+- Measured on `ubuntu-latest`: the debug binary is **1.3 GB** (default debug info; `~900 MB`
+  is the ballpark only if debug info is stripped), the cold debug build is ~8 minutes, and
+  the 127 tests run in ~80 seconds.
 - **Never** run it locally and **never** point it at a release binary. If you need it here,
   that means the environment has a binary from CI — otherwise it must wait for a run.
 - To narrow a CI run while debugging, temporarily add `-k <expr>` or a test path to the
@@ -137,14 +140,17 @@ caches the registry + `target` between runs.
 - `CARGO_TERM_COLOR=never` keeps logs plain so failures are easy to read and grep.
 - Default features only. Do **not** add `--all-features` (pulls `cuda`, which no runner has)
   and do not add `--release` to this workflow.
-- Timings on `ubuntu-latest`: cold `cargo check --workspace --all-targets` ≈ 13 minutes;
-  warm run restoring the ~1.2 GB cache ≈ 4 minutes. The job timeout is 90 minutes.
+- Timings on `ubuntu-latest` (cold cache, 2026-12-17): `check` job 10m35s (`cargo check`
+  ≈ 13 min on a fully cold cache, ≈ 4 min warm); `pysuite` job 12m58s of which ~8 min is the
+  debug build and ~80 s is the tests. Job timeouts: 90 min (`check`), 120 min (`pysuite`).
+- Both jobs share one `concurrency` group, so a new push cancels the previous run of both.
 - System packages the check needs: `cmake` + `perl` (protobuf-src / vendored OpenSSL build
   scripts), `nasm` (`rav1e`, pulled in by `image`'s `avif-encoder`, panics without it),
   `pkg-config`, `libssl-dev`. If a new dependency adds a C/asm build script, add the tool
   to that step rather than disabling features.
-- Verified on `openhands/ci-check-workflow`: run `50076873303` cold 13m14s (seeded the
-  1.19 GiB cache), run `50079918485` warm 3m54s. Both green.
+- Verified: run `50076873303` cold 13m14s (seeded the 1.19 GiB `check` cache), run
+  `50079918485` warm 3m54s. `pysuite` verified by run `50116598865` — both jobs green,
+  127 tests passed.
 
 ## 5. Reading failures: common causes
 
@@ -179,7 +185,8 @@ caches the registry + `target` between runs.
   `proto/replication.proto` with `protobuf-src`.
 - `crates/apexkit-core` — DB traits, scripting (rquickjs/Boa), Tantivy search, crypto, S3.
 - `crates/apexkit-vector` — Candle + `ort` embedding/vector index.
-- `admin-ui/` — React 19 + Vite + Tailwind dashboard (`npm install && npm run build`).
+- `admin-ui/` (i.e. `apex-kit/admin-ui/*`) — React 19 + Vite + Tailwind dashboard. All of it
+  is linted/typechecked/built locally, see §2.1.
 - `.github/workflows/build.yml` — release builds on `v*` tags only. Not a debug tool.
 - `.github/workflows/openhands-dev.yml` — the `check` + `pysuite` jobs described above.
 - `apexkit_tools/test/pysuite/` — 127 pytest tests that boot a prebuilt binary (CI only).
