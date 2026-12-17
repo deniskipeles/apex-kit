@@ -77,13 +77,13 @@ caches the registry + `target` between runs.
 - Default features only. Do **not** add `--all-features` (pulls `cuda`, which no runner has)
   and do not add `--release` to this workflow.
 - Timings on `ubuntu-latest`: cold `cargo check --workspace --all-targets` ≈ 13 minutes;
-  warm run restoring the ~1.2 GB cache ≈ a few minutes. The job timeout is 90 minutes.
+  warm run restoring the ~1.2 GB cache ≈ 4 minutes. The job timeout is 90 minutes.
 - System packages the check needs: `cmake` + `perl` (protobuf-src / vendored OpenSSL build
   scripts), `nasm` (`rav1e`, pulled in by `image`'s `avif-encoder`, panics without it),
   `pkg-config`, `libssl-dev`. If a new dependency adds a C/asm build script, add the tool
   to that step rather than disabling features.
-- Last verified green: run `50076873303` (13m14s, cold cache, seeded 1.19 GiB cache) on
-  `openhands/ci-check-workflow`.
+- Verified on `openhands/ci-check-workflow`: run `50076873303` cold 13m14s (seeded the
+  1.19 GiB cache), run `50079918485` warm 3m54s. Both green.
 
 ## 5. Reading failures: common causes
 
