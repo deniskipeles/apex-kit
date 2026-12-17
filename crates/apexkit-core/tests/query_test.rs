@@ -1,10 +1,10 @@
 //! Unit tests for the query builder helpers and the post-processing pipeline.
 
+use apexkit_core::query::QueryOptions;
 use apexkit_core::query::builder::{
     build_expand_json_object, build_expand_tree, build_expand_tree_from_list, smart_split,
 };
 use apexkit_core::query::processor::{PipelineStep, QueryProcessor};
-use apexkit_core::query::QueryOptions;
 use serde_json::json;
 use std::collections::HashMap;
 
@@ -40,7 +40,8 @@ fn build_expand_tree_groups_nested_paths() {
 
 #[test]
 fn build_expand_tree_from_list_matches_string_form() {
-    let from_list = build_expand_tree_from_list(&["author".to_string(), "comments.user".to_string()]);
+    let from_list =
+        build_expand_tree_from_list(&["author".to_string(), "comments.user".to_string()]);
     let from_str = build_expand_tree("author,comments.user");
     assert_eq!(from_list.get("author"), from_str.get("author"));
     assert_eq!(from_list.get("comments"), from_str.get("comments"));

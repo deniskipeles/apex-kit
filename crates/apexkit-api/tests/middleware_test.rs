@@ -26,7 +26,8 @@ async fn cors_preflight_allows_configured_methods() {
         res.status()
     );
     assert!(
-        res.headers().contains_key(header::ACCESS_CONTROL_ALLOW_METHODS),
+        res.headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_METHODS),
         "missing allow-methods header"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -84,7 +85,11 @@ async fn request_id_or_trace_header_is_not_required() {
 #[tokio::test]
 async fn invalid_bearer_token_is_unauthorized() {
     let (dir, _state, app) = fresh_app("mw_badtoken").await;
-    let (status, _) = send_raw(&app, get_request("/api/v1/auth/me", Some("garbage.token.value"))).await;
+    let (status, _) = send_raw(
+        &app,
+        get_request("/api/v1/auth/me", Some("garbage.token.value")),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let _ = std::fs::remove_dir_all(&dir);
 }

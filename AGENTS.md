@@ -26,10 +26,16 @@ The check workflow is [`.github/workflows/openhands-dev.yml`](.github/workflows/
 It runs two jobs on `ubuntu-latest` (4 vCPU / 16 GB RAM) and triggers on pushes to branches
 matching `openhands/**` or `dev/**` (plus manual dispatch):
 
-| Job | What it proves |
-| --- | --- |
-| `check` | `cargo check --workspace --all-targets` — everything compiles, including tests/benches |
-| `pysuite` | builds the **debug** binary, then runs the 127-test Python suite against it |
+| Job | Stage | What it proves |
+| --- | --- | --- |
+| `check` | 1. `cargo fmt --all -- --check` | The tree is rustfmt-clean |
+| `check` | 2. `cargo check --workspace --all-targets` | Everything compiles, including tests/benches |
+| `check` | 3. `cargo test --workspace` | The ~301 Rust tests pass |
+| `pysuite` | 4. `cargo build -p apexkit-cli` (debug) | The binary builds |
+| `pysuite` | 5. `pytest -q` | The 127-test Python suite passes against that binary |
+
+The stages are strictly ordered: each step fails the job, and `pysuite` declares
+`needs: check`, so nothing downstream runs on a broken upstream stage.
 
 ```bash
 # 1. Always work on a branch that matches the trigger pattern
@@ -89,13 +95,34 @@ Fix anything you introduce. Do not mass-fix the existing backlog in an unrelated
 never silence rules with blanket `eslint-disable`. CI does not lint the UI, so nothing else
 catches a regression here.
 
+### 2.1b Formatting Rust code — you cannot run rustfmt locally
+
+`cargo fmt --all -- --check` is the first gate, so unformatted Rust fails the whole
+pipeline before anything compiles. You have no rustfmt here, so:
+
+- Write rustfmt-style code by hand (4-space indent, trailing commas, wrapped arguments at
+  100 cols). Most of the historical drift was long `set_config(...)`/builder calls in tests.
+- If the gate still fails, do **not** hand-edit the 21 files it names. Let CI format your
+  branch and apply its patch, which guarantees the exact rustfmt version the gate uses:
+
+```bash
+gh workflow run cargo-fmt-patch.yml --ref openhands/<topic>
+gh run list --workflow=cargo-fmt-patch.yml --limit 1        # wait for it
+gh run download <RUN_ID> -n fmt-patch -D /tmp/fmt
+git apply /tmp/fmt/fmt.patch && git commit -am "style: cargo fmt"
+```
+
+`cargo-fmt-patch.yml` is a manual (`workflow_dispatch`) tool, not part of the pipeline. It
+formats whatever ref you dispatch it on, so run it on your own branch.
+
 ### 2.2 Python suite — CI only, debug binary only
 
 The suite lives in `apexkit_tools/test/pysuite` and drives a **prebuilt** binary: it copies
 the binary to a temp dir, boots it on a free port, and hits the HTTP API. It never builds.
 
-- It runs in the `pysuite` job: `cargo build -p apexkit-cli` (debug), then `pytest -q` with
-  `APEXKIT_BIN` pointing at `target/debug/apexkit-cli`.
+- It runs in the `pysuite` job, which needs `check` to be green first: `cargo build -p
+  apexkit-cli` (debug), then `pytest -q` with `APEXKIT_BIN` pointing at
+  `target/debug/apexkit-cli`.
 - Measured on `ubuntu-latest`: the debug binary is **1.3 GB** (default debug info; `~900 MB`
   is the ballpark only if debug info is stripped), the cold debug build is ~8 minutes, and
   the 127 tests run in ~80 seconds.

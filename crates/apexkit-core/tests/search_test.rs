@@ -105,7 +105,11 @@ fn upsert_replaces_previous_document() {
     mgr.index_record(1, 1, &json!({"title": "Replaced"}), &schema)
         .unwrap();
 
-    assert_eq!(mgr.get_doc_count(1).unwrap(), 1, "upsert must not duplicate");
+    assert_eq!(
+        mgr.get_doc_count(1).unwrap(),
+        1,
+        "upsert must not duplicate"
+    );
     assert!(mgr.search(1, "Original", 10).unwrap().is_empty());
     assert!(!mgr.search(1, "Replaced", 10).unwrap().is_empty());
 
@@ -163,7 +167,8 @@ fn delete_index_removes_collection() {
     let mgr = SearchManager::new(dir.to_str().unwrap());
     let schema = indexed_schema();
     mgr.load_index(1, &schema).unwrap();
-    mgr.index_record(1, 1, &json!({"title": "x"}), &schema).unwrap();
+    mgr.index_record(1, 1, &json!({"title": "x"}), &schema)
+        .unwrap();
 
     mgr.delete_index(1).unwrap();
     // After deletion the collection is no longer loaded, so search errors.
@@ -178,7 +183,10 @@ fn operations_on_unloaded_collection_error() {
     let mgr = SearchManager::new(dir.to_str().unwrap());
     let schema = indexed_schema();
 
-    assert!(mgr.index_record(9, 1, &json!({"title": "x"}), &schema).is_err());
+    assert!(
+        mgr.index_record(9, 1, &json!({"title": "x"}), &schema)
+            .is_err()
+    );
     assert!(mgr.instant_search(9, "x", 5).is_err());
 
     let _ = std::fs::remove_dir_all(&dir);

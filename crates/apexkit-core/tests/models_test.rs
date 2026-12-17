@@ -89,8 +89,14 @@ fn schema_round_trips_through_json() {
 
 #[test]
 fn relation_type_serializes_lowercase() {
-    assert_eq!(serde_json::to_value(RelationType::One).unwrap(), json!("one"));
-    assert_eq!(serde_json::to_value(RelationType::Many).unwrap(), json!("many"));
+    assert_eq!(
+        serde_json::to_value(RelationType::One).unwrap(),
+        json!("one")
+    );
+    assert_eq!(
+        serde_json::to_value(RelationType::Many).unwrap(),
+        json!("many")
+    );
 }
 
 #[test]

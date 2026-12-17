@@ -1,8 +1,6 @@
 //! Unit tests for the security layer: AES-GCM vault and API-key generation.
 
-use apexkit_core::security::api_keys::{
-    KeyEnv, generate_api_key, parse_and_validate_key,
-};
+use apexkit_core::security::api_keys::{KeyEnv, generate_api_key, parse_and_validate_key};
 use apexkit_core::security::vault::{MasterKey, Vault};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
@@ -91,7 +89,10 @@ fn generate_tenant_keys_encode_tenant_id() {
     assert!(raw_pk.starts_with("tnt_acme_pk_prod_"), "got {raw_pk}");
 
     let (raw_tnnt, _, _) = generate_api_key("acme", KeyEnv::Tnnt);
-    assert!(raw_tnnt.starts_with("root_tnnt_acme_prod_"), "got {raw_tnnt}");
+    assert!(
+        raw_tnnt.starts_with("root_tnnt_acme_prod_"),
+        "got {raw_tnnt}"
+    );
 }
 
 #[test]

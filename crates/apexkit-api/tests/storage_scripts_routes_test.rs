@@ -196,7 +196,11 @@ async fn export_schema_and_data() {
     )
     .await;
 
-    let (status, body) = send_raw(&app, get_request("/api/v1/admin/export-schema", Some(&token))).await;
+    let (status, body) = send_raw(
+        &app,
+        get_request("/api/v1/admin/export-schema", Some(&token)),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let schema: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(schema["collections"].is_array());

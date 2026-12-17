@@ -1,0 +1,39 @@
+name: cargo fmt patch
+
+# Manual tool: agents cannot run rustfmt locally (no cargo on the dev box), so this
+# formats a branch on a runner and hands back the diff as an artifact.
+#   gh workflow run cargo-fmt-patch.yml --ref openhands/<topic>
+#   gh run download <RUN_ID> -n fmt-patch -D /tmp/fmt && git apply /tmp/fmt/fmt.patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Run cargo fmt
+        run: cargo fmt --all
+
+      - name: Collect the diff
+        run: |
+          git diff --stat | tail -3
+          git diff > fmt.patch
+          wc -l fmt.patch
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fmt-patch
+          path: fmt.patch
+          retention-days: 7

@@ -50,7 +50,10 @@ fn search_unknown_collection_returns_empty() {
     index.insert(1, 1, "vec", &[1.0, 0.0]);
 
     let results = index.search(999, "vec", &[1.0, 0.0], 10);
-    assert!(results.is_empty(), "unknown collection must yield no results");
+    assert!(
+        results.is_empty(),
+        "unknown collection must yield no results"
+    );
 }
 
 #[test]

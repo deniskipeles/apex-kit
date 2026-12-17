@@ -1,11 +1,11 @@
 //! Unit tests for the API data-transfer objects and the `AppError` -> HTTP
 //! status mapping.
 
-use apexkit_api::dto::{
-    AuthRequest, CreateCollectionReq, ProblemDetail, RecordListResponse, RecordResponse, SearchQuery,
-    UpdateCollection,
-};
 use apexkit_api::AppError;
+use apexkit_api::dto::{
+    AuthRequest, CreateCollectionReq, ProblemDetail, RecordListResponse, RecordResponse,
+    SearchQuery, UpdateCollection,
+};
 use axum::response::IntoResponse;
 use serde_json::json;
 
@@ -101,10 +101,9 @@ async fn app_error_status_mapping() {
         (AppError::Unauthorized("x".into()), StatusCode::UNAUTHORIZED),
         (AppError::Forbidden("x".into()), StatusCode::FORBIDDEN),
         (
-            AppError::Validation(vec![apexkit_core::validation::ValidationError::InvalidType(
-                "f".into(),
-                "obj".into(),
-            )]),
+            AppError::Validation(vec![
+                apexkit_core::validation::ValidationError::InvalidType("f".into(), "obj".into()),
+            ]),
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (

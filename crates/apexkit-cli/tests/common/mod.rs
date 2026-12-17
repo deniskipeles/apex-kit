@@ -27,7 +27,10 @@ pub fn run_in(cwd: &std::path::Path, args: &[&str]) -> Output {
     Command::new(bin())
         .args(args)
         .current_dir(cwd)
-        .env("APEXKIT_MASTER_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+        .env(
+            "APEXKIT_MASTER_KEY",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        )
         .env("PORT", "0")
         .output()
         .expect("failed to spawn apexkit-cli")

@@ -1,8 +1,8 @@
 //! Unit + functional tests for authentication primitives: password hashing,
 //! JWT round-trips, and the policy engine (string and JSON policies).
 
-use apexkit_core::auth::{Claims, create_jwt, decode_jwt, hash_password, verify_password};
 use apexkit_core::auth::policies::{check_access, compile_to_sql};
+use apexkit_core::auth::{Claims, create_jwt, decode_jwt, hash_password, verify_password};
 use serde_json::json;
 
 fn claims(role: &str, uid: i64) -> Claims {
@@ -137,13 +137,9 @@ async fn empty_policy_is_denied() {
 async fn json_policy_evaluates_against_record() {
     let policy = r#"{"status": "published"}"#;
     let rec = json!({"status": "published"});
-    assert!(
-        check_access(policy, Some(&claims("user", 1)), Some(&rec), None, None).await
-    );
+    assert!(check_access(policy, Some(&claims("user", 1)), Some(&rec), None, None).await);
     let rec2 = json!({"status": "draft"});
-    assert!(
-        !check_access(policy, Some(&claims("user", 1)), Some(&rec2), None, None).await
-    );
+    assert!(!check_access(policy, Some(&claims("user", 1)), Some(&rec2), None, None).await);
 }
 
 // ---------------------------------------------------------------------------
@@ -166,9 +162,14 @@ async fn compile_admin_policy_for_admin_is_always_true() {
 
 #[tokio::test]
 async fn compile_json_policy_produces_sql() {
-    let sql = compile_to_sql(r#"{"status": "active"}"#, Some(&claims("user", 1)), None, None)
-        .await
-        .unwrap();
+    let sql = compile_to_sql(
+        r#"{"status": "active"}"#,
+        Some(&claims("user", 1)),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     assert!(!sql.is_empty());
     // The compiled clause must reference the JSON column for `status`.
     assert!(sql.contains("status"), "got {sql}");
