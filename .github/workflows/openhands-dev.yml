@@ -36,7 +36,9 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake perl pkg-config libssl-dev
+          # cmake+perl: protobuf-src and vendored OpenSSL build scripts
+          # nasm: rav1e (avif-encoder in `image`) hard-fails without it
+          sudo apt-get install -y --no-install-recommends cmake perl nasm pkg-config libssl-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
