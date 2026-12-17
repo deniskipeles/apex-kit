@@ -69,7 +69,7 @@ caches the registry + `target` between runs.
 - Do not add `cache-on-failure: true`. GitHub caches are immutable per key, so a run that
   dies early (e.g. missing system lib) permanently claims the key with a partial `target/`
   and every later run recompiles the rest. Only green runs may seed the cache.
-- If the cache ever looks poisoned (warm runs still take ~9 min), wipe and re-seed:
+- If the cache ever looks poisoned (warm runs still take ~13 min), wipe and re-seed:
   `gh cache delete --all`, then push to a branch and let one green run finish.
 - `CARGO_INCREMENTAL=0` keeps `target/` small in CI; incremental compilation only helps
   repeated local compiles, which we never do.
