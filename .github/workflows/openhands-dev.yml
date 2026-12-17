@@ -19,8 +19,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pipeline order is fmt -> check -> tests. Each step fails the job, so a later
+  # stage never runs on a broken earlier one.
   check:
-    runs-on: ubuntu-latest # 4 vCPU, 16 GB RAM, 14 GB SSD scratch space
+    name: Rust (fmt -> check -> tests)
+    runs-on: ubuntu-latest # 4 vCPU, 16 GB RAM
     timeout-minutes: 90
     steps:
       - name: Free disk space
@@ -42,6 +45,8 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
 
       - name: Cache Cargo registry & git dependencies
         uses: Swatinem/rust-cache@v2
@@ -53,11 +58,18 @@ jobs:
           # fails early would permanently claim the key with a partial target dir and
           # every later run would recompile the rest. Only green runs may seed it.
 
-      - name: Run cargo check
+      - name: Formatting (cargo fmt)
+        run: cargo fmt --all -- --check
+
+      - name: Check (cargo check)
         run: cargo check --workspace --all-targets
+
+      - name: Tests (cargo test)
+        run: cargo test --workspace
 
   pysuite:
     name: Python suite (debug binary)
+    needs: check # only after fmt + check + Rust tests are green
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -107,4 +119,3 @@ jobs:
         env:
           APEXKIT_BIN: ${{ github.workspace }}/target/debug/apexkit-cli
         run: pytest -q
-
