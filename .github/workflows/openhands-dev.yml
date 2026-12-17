@@ -46,10 +46,12 @@ jobs:
       - name: Cache Cargo registry & git dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          cache-on-failure: true
           # Saved on every branch: debug pushes must reuse the previous run's
-          # artifacts, otherwise each iteration is a cold ~15 minute rebuild.
+          # artifacts, otherwise each iteration is a cold ~10 minute rebuild.
           save-if: true
+          # No cache-on-failure: GitHub caches are immutable per key, so a run that
+          # fails early would permanently claim the key with a partial target dir and
+          # every later run would recompile the rest. Only green runs may seed it.
 
       - name: Run cargo check
         run: cargo check --workspace --all-targets
