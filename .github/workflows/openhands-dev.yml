@@ -1,0 +1,57 @@
+name: OpenHands Rust Check
+
+on:
+  push:
+    branches:
+      - 'openhands/**'
+      - 'dev/**'
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: never # Keeps logs clean for OpenHands to read
+  CARGO_INCREMENTAL: "0" # Smaller target dir, no incremental artifacts to cache
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest # 4 vCPU, 16 GB RAM, 14 GB SSD scratch space
+    timeout-minutes: 90
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          # cmake+perl: protobuf-src and vendored OpenSSL build scripts
+          # nasm: rav1e (avif-encoder in `image`) hard-fails without it
+          sudo apt-get install -y --no-install-recommends cmake perl nasm pkg-config libssl-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & git dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          # Saved on every branch: debug pushes must reuse the previous run's
+          # artifacts, otherwise each iteration is a cold ~10 minute rebuild.
+          save-if: true
+          # No cache-on-failure: GitHub caches are immutable per key, so a run that
+          # fails early would permanently claim the key with a partial target dir and
+          # every later run would recompile the rest. Only green runs may seed it.
+
+      - name: Run cargo check
+        run: cargo check --workspace --all-targets
