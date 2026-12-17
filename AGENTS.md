@@ -71,8 +71,13 @@ caches the registry + `target` between runs.
 - `CARGO_TERM_COLOR=never` keeps logs plain so failures are easy to read and grep.
 - Default features only. Do **not** add `--all-features` (pulls `cuda`, which no runner has)
   and do not add `--release` to this workflow.
-- A full cold `cargo check --workspace --all-targets` takes roughly 10–20 minutes; warm
-  incremental runs are a few minutes. The job timeout is 90 minutes.
+- A full cold `cargo check --workspace --all-targets` takes ~9 minutes on `ubuntu-latest`;
+  warm runs with the ~450 MB cache restored are a few minutes. The job timeout is 90 minutes.
+- System packages the check needs: `cmake` + `perl` (protobuf-src / vendored OpenSSL build
+  scripts), `nasm` (`rav1e`, pulled in by `image`'s `avif-encoder`, panics without it),
+  `pkg-config`, `libssl-dev`. If a new dependency adds a C/asm build script, add the tool
+  to that step rather than disabling features.
+- Last verified green: run `50071569909` (9m9s, cold cache) on `openhands/ci-check-workflow`.
 
 ## 5. Reading failures: common causes
 
@@ -81,6 +86,7 @@ caches the registry + `target` between runs.
 | `signal: 9` / `Killed` / `error: could not compile ... (killed)` | OOM during a heavy codegen unit | Reduce parallelism: run the step with `-j 2`, or narrow the target (`-p apexkit-core`) to isolate the crate |
 | `No space left on device` | `target/` + toolchain exceeded disk | Keep the "Free disk space" step; avoid caching docs/`--all-features` |
 | `failed to run custom build command for protobuf-src` / `protoc not found` | CMake/perl missing or protoc build failed | Confirm the "Install system dependencies" step ran (`cmake`, `perl`) |
+| `rav1e` panics: `Unable to run nasm` | `image`'s avif encoder needs nasm | Already installed in the deps step; if it recurs, the apt step was skipped |
 | `openssl-sys` build failure | vendored OpenSSL needs perl + make | Same step; add `nasm` only if a target actually requires it |
 | `failed to download` / `ort-sys` fetch errors | Transient network | `gh run rerun <RUN_ID> --failed` |
 | `error[E0xxx]` | Real compile error | Fix the code; this is the signal you came for |
