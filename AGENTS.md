@@ -8,18 +8,28 @@ Persistent working notes for AI agents on **apex-kit** (private repo: `deniskipe
 2. **NEVER run `cargo` locally** — not `cargo check`, not `cargo build`, not `cargo test`.
    Compiling this workspace locally OOMs the box and produces no useful signal.
 3. **NEVER build in release mode while debugging.** Release builds take 30+ minutes and
-   tell you nothing that `cargo check` does not.
-4. **All compilation and tests happen on GitHub Actions.** That is the only supported
-   verification loop: you push, you watch, you read the logs, you fix.
+   tell you nothing that `cargo check` or a debug build does not.
+4. **All Rust compilation and every test that runs the binary happen on GitHub Actions.**
+   That is the only supported verification loop: you push, you watch, you read the logs,
+   you fix.
+5. **Python tests run against the *debug* binary, never release.** The debug build is fast
+   and ~900 MB; release is not a debug tool.
 
 Allowed locally: reading/editing code, `rg`/`grep`/`find`, `git`, `gh`, YAML/JSON linting,
-and `npm` work inside `admin-ui/` when the task is frontend-only.
+and **all `admin-ui/` work** — it is plain JS/TS, so lint, typecheck and build locally
+whenever you touch it (see §2.1).
+
 
 ## 2. The CI loop (use this for every change)
 
 The check workflow is [`.github/workflows/openhands-dev.yml`](.github/workflows/openhands-dev.yml).
-It runs `cargo check --workspace --all-targets` on `ubuntu-latest` (4 vCPU / 16 GB RAM) and
-triggers on pushes to branches matching `openhands/**` or `dev/**` (plus manual dispatch).
+It runs two jobs on `ubuntu-latest` (4 vCPU / 16 GB RAM) and triggers on pushes to branches
+matching `openhands/**` or `dev/**` (plus manual dispatch):
+
+| Job | What it proves |
+| --- | --- |
+| `check` | `cargo check --workspace --all-targets` — everything compiles, including tests/benches |
+| `pysuite` | builds the **debug** binary, then runs the 127-test Python suite against it |
 
 ```bash
 # 1. Always work on a branch that matches the trigger pattern
@@ -42,6 +52,57 @@ gh run rerun <RUN_ID> --failed
 
 `gh` is authenticated via the `GITHUB_TOKEN` environment variable, so export it first if a
 command complains about auth: `export GH_TOKEN="$GITHUB_TOKEN"`.
+
+### 2.1 Admin UI — run this locally
+
+`admin-ui/` is plain TypeScript/React, so do not push and wait for CI to lint it. Run it
+here whenever you touch it, before you push:
+
+```bash
+cd admin-ui
+npm ci                 # once, or after package.json changes
+npm run lint           # eslint --max-warnings 0: warnings are failures too
+npx tsc --noEmit       # typecheck; the `build` script is vite-only and does NOT typecheck
+npm run build          # proves the bundle still builds
+```
+
+There is no unit-test runner wired up (`npm test` does not exist). "Tested" for the UI means
+lint + typecheck + build.
+
+**Known baseline on `main` (2026-12-17) — lint and typecheck are not clean yet:**
+
+| Check | Baseline | Notes |
+| --- | --- | --- |
+| `npm run build` | **passes** | The reliable gate; vite build takes ~5 s |
+| `npm run lint` | **fails**: 11 errors, 566 warnings | Mostly `no-case-declarations`; `--max-warnings 0` makes the warnings fatal |
+| `npx tsc --noEmit` | **fails**: 26 errors | Concentrated in `src/lib/apiClient.ts` |
+
+So the bar is **no new problems**, not a clean run. Compare before/after:
+
+```bash
+npm run lint > /tmp/lint.after 2>&1; npx tsc --noEmit > /tmp/tsc.after 2>&1
+grep -cE '^\s+[0-9]+:[0-9]+\s+error' /tmp/lint.after   # must not exceed 11
+grep -c 'error TS' /tmp/tsc.after                      # must not exceed 26
+```
+
+Fix anything you introduce. Do not mass-fix the existing backlog in an unrelated change, and
+never silence rules with blanket `eslint-disable`. CI does not lint the UI, so nothing else
+catches a regression here.
+
+### 2.2 Python suite — CI only, debug binary only
+
+The suite lives in `apexkit_tools/test/pysuite` and drives a **prebuilt** binary: it copies
+the binary to a temp dir, boots it on a free port, and hits the HTTP API. It never builds.
+
+- It runs in the `pysuite` job: `cargo build -p apexkit-cli` (debug, ~900 MB), then
+  `pytest -q` with `APEXKIT_BIN` pointing at `target/debug/apexkit-cli`.
+- **Never** run it locally and **never** point it at a release binary. If you need it here,
+  that means the environment has a binary from CI — otherwise it must wait for a run.
+- To narrow a CI run while debugging, temporarily add `-k <expr>` or a test path to the
+  `pytest` step (e.g. `pytest -q test_smoke_binary.py`), then revert before merging.
+- To read a failure: `gh run view <RUN_ID> --log-failed` shows the pytest traceback plus the
+  server's own log tail, because `harness.py` surfaces it on boot failure.
+
 
 **Iteration etiquette**
 
@@ -96,6 +157,9 @@ caches the registry + `target` between runs.
 | `openssl-sys` build failure | vendored OpenSSL needs perl + make | Same step; add `nasm` only if a target actually requires it |
 | `failed to download` / `ort-sys` fetch errors | Transient network | `gh run rerun <RUN_ID> --failed` |
 | `error[E0xxx]` | Real compile error | Fix the code; this is the signal you came for |
+| `RuntimeError: ApexKit exited early` / `did not become ready` | The debug binary crashed on boot; the harness prints its log tail | Read that tail — usually a missing `static/` asset or a bad env default |
+| `pytest` skips with "no ApexKit binary available" | `APEXKIT_BIN` not set or the build step produced no binary | Check the `Build debug binary` step; the path is `target/debug/apexkit-cli` |
+| `No space left on device` in `pysuite` | 900 MB debug binary + debug `target/` | Keep the disk-free step; do not add `--all-features` or release builds |
 | Warning-only output, exit 0 | Success | Read warnings; fix anything you introduced |
 
 ## 6. Branch, commit, and PR conventions
@@ -117,4 +181,5 @@ caches the registry + `target` between runs.
 - `crates/apexkit-vector` — Candle + `ort` embedding/vector index.
 - `admin-ui/` — React 19 + Vite + Tailwind dashboard (`npm install && npm run build`).
 - `.github/workflows/build.yml` — release builds on `v*` tags only. Not a debug tool.
-- `.github/workflows/openhands-dev.yml` — the check workflow described above.
+- `.github/workflows/openhands-dev.yml` — the `check` + `pysuite` jobs described above.
+- `apexkit_tools/test/pysuite/` — 127 pytest tests that boot a prebuilt binary (CI only).
