@@ -21,6 +21,7 @@ Read §1 and §2 before touching anything. Everything else is reference.
 12. [Branch, commit, PR](#12-branch-commit-pr)
 13. [Repository layout](#13-repository-layout)
 14. [Documentation surface](#14-documentation-surface)
+15. [SQL storage invariants](#15-sql-storage-invariants)
 
 ## 1. Hard rules
 
@@ -359,3 +360,62 @@ Rules for doc edits:
 6. **Docs-only commits need no CI run.** Rust and the Python suite cannot be affected by
    markdown, and `paths-ignore` now enforces that: a markdown-only push produces no run at
    all, so an empty `gh run list` after such a push is the expected result, not a failure.
+
+## 15. SQL storage invariants
+
+Uniqueness lives in `data.db`, not in Rust. Read this before touching
+`database/sqlite/{setup,utils}.rs` or the record write path.
+
+**Indexes, not a side table.** A schema's constraints are compiled to partial
+expression indexes on `records`. `_unique_values` is dropped at boot; there is no
+`enforce_uniqueness`, `commit_uniqueness`, `check_conflict` or
+`serialize_unique_val` any more. SQLite rejects the duplicate inside the
+statement that would have written it, so a failed write changes nothing and
+needs no compensating rollback.
+
+| Prefix | Source | Unique |
+| :--- | :--- | :--- |
+| `idx_u_` | field `unique: true` | yes |
+| `idx_ru_` | relation `relation_type: "one"` | yes |
+| `idx_c_` | `composite_unique` tuple, FNV-1a hash of the field uids | yes |
+| `idx_n_` | field or relation `sql_indexed` | no |
+
+Every index is partial on `collection_id = <id>` (two collections may hold the
+same value) and the UNIQUE ones also require `json_extract(data, '$.field') IS
+NOT NULL` (a missing value never collides). Values are compared with SQLite's
+own type ordering, so `42` and `"42"` stay distinct — the same rule the old Rust
+comparison used.
+
+**The ledger.** `_applied_indexes(index_name, collection_id, kind, fields)` is
+the source of truth for what exists. `fields` is the JSON array of field names,
+and it is why renames work: the index name comes from the stable field `uid`, so
+a rename keeps the name and `CREATE INDEX IF NOT EXISTS` would silently leave
+the expression pointing at the old JSON path. The planner compares the stored
+field list and rebuilds when it differs.
+
+**Where reconciliation runs.** `create_collection` and `update_collection` (via
+`reconcile_indexes_for`), `setup_data` for every existing collection at boot
+(idempotent, failures logged not fatal), sandbox load in
+`workspaces_manager/sandbox.rs`, and `delete_collection`, which drops the
+indexes by name because SQLite cascades rows, not DDL.
+
+**Deadlock rule.** `data_batcher` and `get_data_read()` share one
+`Arc<Mutex<Connection>>`. Plan on the read connection, drop the guard, then apply
+through the write manager. Holding the guard across a write deadlocks.
+
+**Errors.** `UNIQUE constraint failed` → `409 Conflict`, `FOREIGN KEY constraint
+failed` → `400`, mapped in `api/data/records.rs::map_write_error`. Note that
+`#[utoipa::path]` must stay adjacent to its handler: a helper inserted between
+them makes utoipa parse the helper as an endpoint.
+
+**Testing.** `crates/apexkit-core/tests/sql_index_test.rs` covers per-collection
+scoping, NULL exclusion, composite tuples, relation uniqueness, rename rebuild,
+drop-on-delete and the removed side table. Before spending a CI cycle on
+generated SQL, run it against Python's `sqlite3` (3.46 here) — that is how the
+partial-index predicates and the `jsonb_set`/`jsonb_remove` rename were checked.
+
+**Not migrated yet.** `_relations` is still dual-written from `sync_relations`
+and no foreign keys or triggers exist, so cascades are still done in Rust. When
+that moves into SQLite, the reverse-expand query in
+`database/sqlite/relations.rs` and the GraphQL relation expanders have to read
+`_relations` directly instead of `json_each`.
