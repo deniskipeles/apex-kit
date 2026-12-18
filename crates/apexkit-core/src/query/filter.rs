@@ -154,27 +154,39 @@ impl FilterNode {
                     FilterOp::In | FilterOp::Nin => {
                         if let Value::Array(arr) = value {
                             if arr.is_empty() {
-                                return Some("1=0".to_string());
+                                // x IN () matches nothing; x NOT IN () matches everything.
+                                return Some(
+                                    if matches!(op, FilterOp::Nin) {
+                                        "1=1"
+                                    } else {
+                                        "1=0"
+                                    }
+                                    .to_string(),
+                                );
                             }
-                            let mut sql_clauses = Vec::new();
-                            for v in arr {
-                                let inline_val = json_to_inline_sql(v);
-                                sql_clauses.push(format!(
-                                    "{} IN ({}, CAST({} AS TEXT), CAST({} AS INTEGER))",
-                                    column, inline_val, inline_val, inline_val
-                                ));
-                            }
-                            let joiner = if matches!(op, FilterOp::Nin) {
-                                " AND NOT "
-                            } else {
-                                " OR "
-                            };
-                            let prefix = if matches!(op, FilterOp::Nin) {
-                                "NOT ("
-                            } else {
-                                "("
-                            };
-                            Some(format!("{}{})", prefix, sql_clauses.join(joiner)))
+                            let is_nin = matches!(op, FilterOp::Nin);
+                            let clauses: Vec<String> = arr
+                                .iter()
+                                .map(|v| {
+                                    let inline_val = json_to_inline_sql(v);
+                                    // The CAST pair keeps text-extracted JSON comparable
+                                    // with numeric literals.
+                                    let membership = format!(
+                                        "{} IN ({}, CAST({} AS TEXT), CAST({} AS INTEGER))",
+                                        column, inline_val, inline_val, inline_val
+                                    );
+                                    // Negate each element and AND them. Wrapping the
+                                    // whole list instead would give NOT (a AND NOT b),
+                                    // i.e. (NOT a) OR b, which lets b through.
+                                    if is_nin {
+                                        format!("NOT ({})", membership)
+                                    } else {
+                                        membership
+                                    }
+                                })
+                                .collect();
+                            let joiner = if is_nin { " AND " } else { " OR " };
+                            Some(format!("({})", clauses.join(joiner)))
                         } else {
                             None
                         }

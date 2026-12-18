@@ -30,7 +30,17 @@ async fn version_reports_all_crate_versions() {
 #[tokio::test]
 async fn openapi_spec_is_served() {
     let (dir, _state, app) = fresh_app("openapi").await;
-    let (status, body) = send_raw(&app, get_request("/openapi.json", None)).await;
+
+    // As on the tenant and sandbox routers, /openapi.json serves the Scalar UI
+    // page and the machine-readable spec lives at /scalar-openapi.json.
+    let (ui_status, ui_body) = send_raw(&app, get_request("/openapi.json", None)).await;
+    assert_eq!(ui_status, StatusCode::OK);
+    assert!(
+        String::from_utf8_lossy(&ui_body).contains("api-reference"),
+        "/openapi.json must serve the Scalar UI page"
+    );
+
+    let (status, body) = send_raw(&app, get_request("/scalar-openapi.json", None)).await;
     assert_eq!(status, StatusCode::OK);
     let spec: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(spec.get("paths").is_some(), "OpenAPI must expose paths");

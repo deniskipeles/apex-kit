@@ -6,7 +6,10 @@
 
 #![allow(dead_code)]
 
-use apexkit_api::{AppState, server::router::app_router};
+use apexkit_api::{
+    AppState,
+    server::router::{app_router, production_router},
+};
 use apexkit_core::database::cache::CachedDb;
 use apexkit_core::database::sqlite::connections::ApexKit;
 use apexkit_core::database::traits::{Db, VectorProvider};
@@ -182,7 +185,7 @@ pub async fn setup_test_state(base_path: &std::path::Path) -> AppState {
         tenant_manager,
         sandbox_manager,
         queue,
-        metrics: None,
+        metrics: Some(test_metrics_handle()),
         tx: db_event_tx,
         storage,
         vault,
@@ -203,12 +206,45 @@ pub async fn setup_test_state(base_path: &std::path::Path) -> AppState {
     }
 }
 
+/// The metrics recorder is a process-wide singleton, so install it once and
+/// hand the same handle to every AppState in this test binary.
+fn test_metrics_handle() -> metrics_exporter_prometheus::PrometheusHandle {
+    static HANDLE: std::sync::OnceLock<metrics_exporter_prometheus::PrometheusHandle> =
+        std::sync::OnceLock::new();
+    HANDLE
+        .get_or_init(|| {
+            metrics_exporter_prometheus::PrometheusBuilder::new()
+                .install_recorder()
+                .expect("failed to install Prometheus recorder for tests")
+        })
+        .clone()
+}
+
 /// Returns `(dir, state, router)` with a ready-to-drive router.
 pub async fn fresh_app(tag: &str) -> (PathBuf, AppState, Router) {
     let dir = temp_dir(tag);
     let state = setup_test_state(&dir).await;
     let app = app_router(state.clone());
     (dir, state, app)
+}
+
+/// Like `fresh_app`, but wired through the production middleware stack (CORS,
+/// rate limiting, compression, tracing). Required for any test that asserts on
+/// those layers.
+pub async fn fresh_app_production(tag: &str) -> (PathBuf, AppState, Router) {
+    let dir = temp_dir(tag);
+    let state = setup_test_state(&dir).await;
+    let app = production_router(state.clone());
+    (dir, state, app)
+}
+
+/// Drives the router the way a bound socket would, injecting the loopback
+/// `ConnectInfo` that handlers and the rate limiter extract.
+pub async fn send_req(app: &Router, req: Request<Body>) -> axum::response::Response {
+    let mut req = req;
+    req.extensions_mut()
+        .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 5000))));
+    app.clone().oneshot(req).await.unwrap()
 }
 
 /// Issues a request against the router, injecting a loopback `ConnectInfo`.

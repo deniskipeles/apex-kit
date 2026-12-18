@@ -240,6 +240,12 @@ pub async fn trigger_scope_reload(state: AppState, scope: EventScope) {
 }
 
 // --- DYNAMIC DOCS HELPERS ---
+/// Machine-readable spec for the root router. The tenant and sandbox routers
+/// expose the same split: `/openapi.json` serves the Scalar UI page, the JSON
+/// spec lives at `/scalar-openapi.json`.
+pub async fn root_openapi_json() -> Json<utoipa::openapi::OpenApi> {
+    Json(ApiDoc::openapi())
+}
 pub async fn tenant_openapi_json(
     Path(params): Path<HashMap<String, String>>,
 ) -> Json<utoipa::openapi::OpenApi> {

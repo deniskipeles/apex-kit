@@ -98,8 +98,9 @@ impl SearchManager {
             )
         })?;
 
-        // Build a reader that automatically picks up new commits shortly after
-        // they happen (rather than requiring a manual reader.reload() call).
+        // Build a reader that also picks up commits made by other processes
+        // after a short delay. Writes in this process still reload explicitly
+        // after commit (see index_record) so reads are never stale.
         let reader = index
             .reader_builder()
             .reload_policy(ReloadPolicy::OnCommitWithDelay)
@@ -180,9 +181,11 @@ impl SearchManager {
         let doc = Self::build_document(&ci.index.schema(), record_id, data, schema);
         ci.writer.add_document(doc).map_err(|e| e.to_string())?;
 
-        // Commit immediately so the change is visible to readers (subject to
-        // the reader's reload policy/delay).
+        // Commit, then reload the reader. ReloadPolicy::OnCommitWithDelay only
+        // reloads after a delay, so without this an index followed immediately
+        // by a search would read a stale snapshot and miss the new document.
         ci.writer.commit().map_err(|e| e.to_string())?;
+        ci.reader.reload().map_err(|e| e.to_string())?;
 
         Ok(())
     }
@@ -219,6 +222,7 @@ impl SearchManager {
         }
 
         ci.writer.commit().map_err(|e| e.to_string())?;
+        ci.reader.reload().map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -235,6 +239,7 @@ impl SearchManager {
             ci.writer
                 .delete_term(Term::from_field_i64(id_field, record_id));
             ci.writer.commit().map_err(|e| e.to_string())?;
+            ci.reader.reload().map_err(|e| e.to_string())?;
         }
         Ok(())
     }

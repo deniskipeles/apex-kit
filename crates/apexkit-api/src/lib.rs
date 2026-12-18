@@ -21,7 +21,6 @@ pub use dto::{
 pub use server::router::ApiDoc;
 pub use state::{AppState, DynRateLimiter};
 use std::net::SocketAddr;
-use tower_http::compression::CompressionLayer;
 pub use utils::{BaseUrl, DatabaseConnection, StorageConnection};
 
 use apexkit_core::{
@@ -50,7 +49,7 @@ use crate::replication::{
     GrpcWriteForwarder, MasterReplicationService, ensure_replica_env, init_master_replica_tracker,
     pb::replication_server::ReplicationServer,
 };
-use crate::server::router::app_router;
+use crate::server::router::production_router;
 use crate::workspaces_manager::{sandbox::SandboxManager, tenant::TenantManager};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -609,18 +608,9 @@ pub async fn start(port: u16) {
 
     scheduler_arc.read().await.load_jobs(state.clone()).await;
 
-    let axum_app = app_router(state.clone())
-        .layer(tower_http::trace::TraceLayer::new_for_http())
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            crate::server::middleware::cors::cors_middleware,
-        ))
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            crate::server::middleware::rate_limit::rate_limit_middleware,
-        ))
-        // Add the compression layer. It automatically negotiates brotli vs gzip via Accept-Encoding headers.
-        .layer(CompressionLayer::new());
+    // Compression is part of `production_router`, which negotiates brotli vs
+    // gzip via the Accept-Encoding header.
+    let axum_app = production_router(state.clone());
 
     // Bind socket with SO_REUSEADDR and SO_REUSEPORT for seamless process handover
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
