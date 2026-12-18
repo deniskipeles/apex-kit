@@ -5,6 +5,13 @@ on:
     branches:
       - 'openhands/**'
       - 'dev/**'
+    # Markdown cannot change compiled behaviour, and a full run costs 15-25
+    # minutes. GitHub skips the run only when *every* changed path is ignored,
+    # so a commit that touches docs and code still gets verified.
+    # Caveat: a docs-only branch then reports no checks at all. Do not make this
+    # workflow a required status check, or markdown-only PRs stay blocked.
+    paths-ignore:
+      - '**/*.md'
   workflow_dispatch:
 
 env:
