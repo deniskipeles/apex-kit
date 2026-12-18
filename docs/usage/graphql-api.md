@@ -3,8 +3,16 @@
 ApexKit provides a dynamic GraphQL API that reflects your collection schemas in real-time.
 
 ## Endpoint
-The GraphQL endpoint is available at:
-`/api/v1/graphql`
+The GraphQL endpoint sits on the root router, **not** under `/api/v1`:
+
+| Scope | Endpoint |
+| :--- | :--- |
+| Root | `/graphql` |
+| Tenant | `/tenant/{tenant_id}/graphql` |
+| Sandbox | `/sandbox/{session_id}/graphql` |
+
+`GET` on any of them serves the GraphQL playground; `POST` executes a query. Authentication
+uses the same `Authorization: Bearer <token>` header as the REST API.
 
 ## Auto-generated Schema
 

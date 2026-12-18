@@ -514,9 +514,41 @@ async fn test_policy_sql_compilation() {
         .await
         .unwrap();
 
-    // Check if the boolean AND NOT wrapping is correctly distributed across the array elements
-    assert!(compiled_nin.contains("NOT (records.data ->> 'role' = 'guest'"));
-    assert!(compiled_nin.contains("AND NOT (records.data ->> 'role' = 'banned'"));
+    // Each element must be negated individually and AND-ed together. Wrapping the
+    // whole list as NOT (a AND NOT b) would evaluate to (NOT a) OR b and let the
+    // last denied value through.
+    assert!(
+        compiled_nin.contains("NOT (records.data ->> 'role' IN ('guest'"),
+        "unexpected SQL: {compiled_nin}"
+    );
+    assert!(
+        compiled_nin.contains("AND NOT (records.data ->> 'role' IN ('banned'"),
+        "unexpected SQL: {compiled_nin}"
+    );
+
+    // Assert the behaviour, not just the string: run it against real SQLite.
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch("CREATE TABLE records (id INTEGER PRIMARY KEY, data TEXT);")
+        .unwrap();
+    for (id, role) in [(1_i64, "guest"), (2, "banned"), (3, "user")] {
+        conn.execute(
+            "INSERT INTO records (id, data) VALUES (?1, ?2)",
+            rusqlite::params![id, json!({ "role": role }).to_string()],
+        )
+        .unwrap();
+    }
+    let sql = format!("SELECT id FROM records WHERE {compiled_nin} ORDER BY id");
+    let mut stmt = conn.prepare(&sql).unwrap();
+    let matched: Vec<i64> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    assert_eq!(
+        matched,
+        vec![3],
+        "deny-list must reject every listed role: {sql}"
+    );
 }
 
 #[tokio::test]
@@ -576,8 +608,34 @@ async fn test_log_directive_policies() {
         .await
         .unwrap();
 
-    assert!(compiled.contains("records.data ->> 'status' = 'published'"));
-    assert!(compiled.contains("records.data ->> 'count' > 5"));
+    // Assert behaviour rather than exact SQL text: equality is emitted as an
+    // IN-list with CASTs for type coercion, so substring matching is brittle.
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch("CREATE TABLE records (id INTEGER PRIMARY KEY, data TEXT);")
+        .unwrap();
+    for (id, data) in [
+        (1_i64, json!({"status": "published", "count": 10})),
+        (2, json!({"status": "draft", "count": 10})),
+        (3, json!({"status": "published", "count": 3})),
+    ] {
+        conn.execute(
+            "INSERT INTO records (id, data) VALUES (?1, ?2)",
+            rusqlite::params![id, data.to_string()],
+        )
+        .unwrap();
+    }
+    let sql = format!("SELECT id FROM records WHERE {compiled} ORDER BY id");
+    let mut stmt = conn.prepare(&sql).unwrap();
+    let matched: Vec<i64> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    assert_eq!(
+        matched,
+        vec![1],
+        "stripping @log() must still yield a working policy: {sql}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

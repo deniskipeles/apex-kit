@@ -128,7 +128,16 @@ ApexKit achieves its performance and small footprint by utilizing a modern, care
 
 ## 📚 Documentation
 
-Detailed guides for interacting with the SDK, writing server-side JavaScript, and configuring AI models can be found inside the Admin UI by clicking the **"API Docs"** button on the Collections or Users pages, or by visiting the `/scalar` endpoint on your running instance for OpenAPI specifications.
+Detailed guides for interacting with the SDK, writing server-side JavaScript, and configuring AI models live in [`docs/`](docs/) and inside the Admin UI behind the **"API Docs"** button. Every running instance also publishes its own reference:
+
+| Endpoint | Serves |
+| :--- | :--- |
+| `/openapi.json` | Interactive Scalar API reference |
+| `/scalar-openapi.json` | Raw OpenAPI 3 document (Postman, codegen, AI agents) |
+
+Tenant and sandbox routers expose the same pair, scoped to their own surface: `/tenant/{tenant_id}/openapi.json` and `/tenant/{tenant_id}/scalar-openapi.json`, likewise under `/sandbox/{session_id}/`.
+
+Operational endpoints on the root router: `/healthz` (liveness), `/version` (root, API, core and vector versions), `/metrics` (Prometheus text format).
 
 ### Basic SDK Usage Example (JS/TS)
 ```javascript
@@ -171,11 +180,36 @@ mkdir -p static/dashboard
 cp -r admin-ui/dist/* static/dashboard/
 
 # 4. Build the Rust backend (Release mode)
-cargo build --release -p apexkit-api
+cargo build --release -p apexkit-cli
 
 # 5. Run it!
-./target/release/apexkit-api
+./target/release/apexkit-cli --port 5000
 ```
+
+`apexkit-cli` is the only binary in the workspace; the release workflow builds it and renames
+it to `apexkit` for the downloads above. A release build takes 30+ minutes and several GB of
+RAM, so prefer a downloaded binary unless you are changing Rust code.
+
+---
+
+## ✅ Tests & CI
+
+All Rust compilation and testing happens in GitHub Actions, via
+[`.github/workflows/openhands-dev.yml`](.github/workflows/openhands-dev.yml). Pushing to an
+`openhands/**` or `dev/**` branch (or dispatching the workflow by hand) runs:
+
+| Stage | Command | Gate |
+| :--- | :--- | :--- |
+| Formatting | `cargo fmt --all -- --check` | blocks everything after it |
+| Compile | `cargo check --workspace --all-targets` | blocks everything after it |
+| Rust tests | `cargo test --workspace --no-fail-fast` | blocks the Python suite |
+| Python suite | `pytest -q` (127 tests) against a freshly built debug binary | blocks merge |
+
+The dependency graph (ONNX Runtime, Candle, Wasmtime, bundled SQLite and OpenSSL,
+`protobuf-src`) needs ~16 GB of RAM and several GB of disk per build, so a full local build
+dies with `signal: 9` on a small machine. If that happens to you, push a branch and read the
+CI log instead of fighting the linker. See [`AGENTS.md`](AGENTS.md) for the debug loop and
+[`contributing.md`](contributing.md) for the contributor workflow.
 
 ---
 

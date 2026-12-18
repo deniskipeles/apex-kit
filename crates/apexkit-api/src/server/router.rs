@@ -397,6 +397,23 @@ fn make_api_router() -> Router<AppState> {
         .layer(DefaultBodyLimit::max(upload_limit_mb * 1024 * 1024))
 }
 
+/// The full production stack: the router plus tracing, CORS, rate limiting and
+/// compression. `lib.rs` binds this, and any test that asserts on those layers
+/// must drive it too, since `app_router` alone has none of them.
+pub fn production_router(state: AppState) -> Router {
+    app_router(state.clone())
+        .layer(tower_http::trace::TraceLayer::new_for_http())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::server::middleware::cors::cors_middleware,
+        ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::server::middleware::rate_limit::rate_limit_middleware,
+        ))
+        .layer(tower_http::compression::CompressionLayer::new())
+}
+
 pub fn app_router(state: AppState) -> Router {
     let core_api = make_api_router().layer(middleware::from_fn_with_state(
         state.clone(),
@@ -484,6 +501,7 @@ pub fn app_router(state: AppState) -> Router {
         .nest("/api/v1", core_api.clone())
         .merge(renderer_routes)
         .merge(scalar_router)
+        .route("/scalar-openapi.json", get(crate::utils::root_openapi_json))
         .route("/graphql", post(graphql_handler).get(graphql_playground))
         .route("/ws", get(websocket::websocket_handler))
         // Mount VS Code Live Sync Route

@@ -78,6 +78,10 @@ By default, the server determines the current tenant scope using two methods:
 1. **Subdomains**: E.g., `client-a.your-saas.com` maps automatically to tenant `client-a`.
 2. **Paths**: E.g., `/tenant/client-a/api/v1` routes directly to tenant `client-a`.
 
+Each scope documents only the surface it exposes: a tenant serves its own API reference at
+`/tenant/{tenant_id}/openapi.json` (interactive) and `/tenant/{tenant_id}/scalar-openapi.json`
+(raw OpenAPI JSON), and a sandbox does the same under `/sandbox/{session_id}/`.
+
 ---
 
 ## 5. SDK Context Switching Example

@@ -30,6 +30,11 @@ impl StorageBackend for LocalStorage {
         _content_type: &str,
     ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
         let file_path = self.base_path.join(filename);
+        // Keys may contain path separators (e.g. "a/one.txt"), so the parent
+        // directory has to exist before the file can be created.
+        if let Some(parent) = file_path.parent() {
+            fs::create_dir_all(parent).await?;
+        }
         let mut file = fs::File::create(file_path).await?;
         file.write_all(data).await?;
         Ok(filename.to_string())

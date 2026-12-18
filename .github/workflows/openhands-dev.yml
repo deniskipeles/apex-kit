@@ -67,19 +67,14 @@ jobs:
       # --no-fail-fast: report every failing test binary in one run instead of
       # stopping at the first, so a single iteration shows the full failure set.
       #
-      # continue-on-error is TEMPORARY: 16 tests fail on main for pre-existing
-      # reasons (see "Known failing Rust tests" in AGENTS.md). While that is true,
-      # a red test stage must not block the Python suite or the debug loop. Once
-      # the baseline is green, delete continue-on-error and add `needs: check`
-      # ordering so tests gate pysuite as intended.
+      # Hard gate: the baseline is green, so a red test stage blocks pysuite and
+      # the merge, as it should.
       - name: Tests (cargo test)
-        continue-on-error: true
         run: cargo test --workspace --no-fail-fast
 
   pysuite:
     name: Python suite (debug binary)
-    # needs: check gates on fmt + check. The cargo test stage is report-only for
-    # now, so pysuite runs even while the known test failures are outstanding.
+    # needs: check gates on fmt + check + the whole Rust test suite.
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 120

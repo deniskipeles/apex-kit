@@ -12,9 +12,14 @@ By hooking into cloud storage (S3/R2) and OS lifecycle signals (`SIGTERM`), thes
 hosting/
 ├── apexkit-host-free/
 │   ├── with-bash/          # Ultra-lightweight Alpine Linux deployment
-│   └── with-python/        # Heavier deployment (for Hugging Face / Python ML)
+│   ├── with-python/        # Heavier deployment (for Hugging Face / Python ML)
+│   └── hf/                 # Minimal Hugging Face Spaces image
 └── docker-files/
-    └── bookworm/           # Debian-based generic deployment (Persistent Disk needed)
+    ├── Dockerfile.alpine            # Alpine 3.19, x86_64
+    ├── Dockerfile.alpine.aarch64    # Alpine 3.19, ARM64
+    ├── Dockerfile.debian.trixie-slim
+    ├── Dockerfile.ubuntu            # Ubuntu 24.04 (same base as the root Dockerfile)
+    └── Dockerfile.windows           # Windows nanoserver, must build on Windows
 ```
 
 ---
@@ -70,13 +75,22 @@ Because HF Spaces can sleep randomly, this setup runs a tiny Flask server on por
 
 If you are running ApexKit on a VPS (DigitalOcean Droplet, AWS EC2, Hetzner) or a platform with persistent volumes (Railway, Fly.io with Volumes), you do **not** need the S3 syncing scripts.
 
-### Option 1: Bookworm / Debian
-We provide a standard Debian Bookworm Dockerfile in `hosting/docker-files/bookworm/Dockerfile`.
+### Option 1: Debian / Ubuntu / Alpine images
+Ready-made Dockerfiles live in `hosting/docker-files/`:
+
+| File | Base | Notes |
+| :--- | :--- | :--- |
+| `Dockerfile.ubuntu` | `ubuntu:24.04` | Same base as the repository's root `Dockerfile`. |
+| `Dockerfile.debian.trixie-slim` | `debian:trixie-slim` | Smallest glibc image. |
+| `Dockerfile.alpine` | `alpine:3.19` | musl build, x86_64. |
+| `Dockerfile.alpine.aarch64` | `alpine:3.19` | musl build, ARM64. |
+| `Dockerfile.windows` | `windows/nanoserver:ltsc2022` | Must be built and run on a Windows host. |
 
 **Deployment Steps:**
-1. Mount a persistent volume to `/app/storage`.
-2. Deploy the container.
-3. That's it! ApexKit will write directly to your persistent volume.
+1. Build from the Dockerfile that matches your target (`docker build -f hosting/docker-files/Dockerfile.ubuntu .`).
+2. Mount a persistent volume to `/app/storage`.
+3. Deploy the container.
+4. That's it! ApexKit writes directly to your persistent volume.
 
 ### Automated Backups on Stateful Hosts
 If you are using stateful hosting but still want off-site backups to S3, you can use ApexKit's built-in Cron Scheduler.

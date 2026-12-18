@@ -7,6 +7,7 @@ use tantivy::query::{BooleanQuery, BoostQuery, FuzzyTermQuery, Occur, Query, Ter
 use tantivy::schema::{
     Field, FieldType as TantivyFieldType, IndexRecordOption, Schema, Term, Value,
 };
+use tantivy::tokenizer::TokenStream;
 
 impl SearchManager {
     /// Convenience wrapper around `instant_search` that returns just the
@@ -64,6 +65,11 @@ impl SearchManager {
             .map(|(f, _)| f)
             .collect();
 
+        // Text fields are indexed with the "en_stem" analyzer, so query terms
+        // have to be stemmed the same way or inflected words never match the
+        // terms on disk ("running" is stored as "run").
+        let mut stemmer = ci.index.tokenizers().get("en_stem");
+
         let trimmed = query_str.trim();
         if trimmed.is_empty() {
             return Ok(vec![]);
@@ -111,6 +117,21 @@ impl SearchManager {
                 if token_lower.len() >= 4 {
                     let fuzzy_q = FuzzyTermQuery::new(term.clone(), 1, true);
                     field_clauses.push((Occur::Should, Box::new(fuzzy_q)));
+                }
+            }
+
+            // 4. STEMMED EXACT MATCH — same boost as an exact match, because
+            // for an inflected query this *is* the exact match.
+            let stemmed = stemmer.as_mut().and_then(|analyzer| {
+                let mut stream = analyzer.token_stream(&token_lower);
+                stream.next().map(|t| t.text.clone())
+            });
+            if let Some(stem) = stemmed.filter(|s| *s != token_lower) {
+                for field in &text_fields {
+                    let term = Term::from_field_text(*field, &stem);
+                    let q = TermQuery::new(term, IndexRecordOption::WithFreqsAndPositions);
+                    field_clauses
+                        .push((Occur::Should, Box::new(BoostQuery::new(Box::new(q), 10.0))));
                 }
             }
 

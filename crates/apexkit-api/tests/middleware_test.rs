@@ -4,12 +4,11 @@
 mod common;
 
 use axum::http::{StatusCode, header};
-use common::{admin_token, fresh_app, get_request, send_raw};
-use tower::ServiceExt;
+use common::{fresh_app, fresh_app_production, get_request, send_raw, send_req};
 
 #[tokio::test]
 async fn cors_preflight_allows_configured_methods() {
-    let (dir, _state, app) = fresh_app("mw_cors").await;
+    let (dir, _state, app) = fresh_app_production("mw_cors").await;
     let req = axum::http::Request::builder()
         .method("OPTIONS")
         .uri("/api/v1/collections")
@@ -19,7 +18,7 @@ async fn cors_preflight_allows_configured_methods() {
         .body(axum::body::Body::empty())
         .unwrap();
 
-    let res = app.clone().oneshot(req).await.unwrap();
+    let res = send_req(&app, req).await;
     assert!(
         res.status() == StatusCode::OK || res.status() == StatusCode::NO_CONTENT,
         "preflight status {}",
@@ -35,12 +34,8 @@ async fn cors_preflight_allows_configured_methods() {
 
 #[tokio::test]
 async fn rate_limit_headers_are_present() {
-    let (dir, _state, app) = fresh_app("mw_ratelimit").await;
-    let res = app
-        .clone()
-        .oneshot(get_request("/healthz", None))
-        .await
-        .unwrap();
+    let (dir, _state, app) = fresh_app_production("mw_ratelimit").await;
+    let res = send_req(&app, get_request("/healthz", None)).await;
     assert_eq!(res.status(), StatusCode::OK);
     assert!(
         res.headers().contains_key("x-ratelimit-limit"),
@@ -51,18 +46,18 @@ async fn rate_limit_headers_are_present() {
 
 #[tokio::test]
 async fn compression_negotiation_works() {
-    let (dir, state, app) = fresh_app("mw_gzip").await;
-    let token = admin_token(&state).await;
+    let (dir, _state, app) = fresh_app_production("mw_gzip").await;
+    // The OpenAPI document is comfortably larger than the compressor's
+    // minimum size threshold, so it is a stable negotiation target.
     let req = axum::http::Request::builder()
         .method("GET")
-        .uri("/api/v1/collections")
+        .uri("/scalar-openapi.json")
         .header(header::HOST, "localhost")
         .header(header::ACCEPT_ENCODING, "gzip")
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .body(axum::body::Body::empty())
         .unwrap();
 
-    let res = app.clone().oneshot(req).await.unwrap();
+    let res = send_req(&app, req).await;
     assert_eq!(res.status(), StatusCode::OK);
     let encoding = res
         .headers()
@@ -96,7 +91,7 @@ async fn invalid_bearer_token_is_unauthorized() {
 
 #[tokio::test]
 async fn tenant_header_for_unknown_tenant_returns_not_found() {
-    let (dir, _state, app) = fresh_app("mw_tenant").await;
+    let (dir, _state, app) = fresh_app_production("mw_tenant").await;
     // A Host header referencing an unknown tenant should 404 rather than crash.
     let req = axum::http::Request::builder()
         .method("GET")
@@ -104,7 +99,7 @@ async fn tenant_header_for_unknown_tenant_returns_not_found() {
         .header(header::HOST, "ghost.apexkit.io")
         .body(axum::body::Body::empty())
         .unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
+    let res = send_req(&app, req).await;
     assert!(
         res.status() == StatusCode::NOT_FOUND
             || res.status() == StatusCode::UNAUTHORIZED
@@ -117,13 +112,13 @@ async fn tenant_header_for_unknown_tenant_returns_not_found() {
 
 #[tokio::test]
 async fn static_asset_extension_bypasses_rate_limit() {
-    let (dir, _state, app) = fresh_app("mw_static").await;
-    // Static assets should be served (or 404) without rate limit headers.
-    let res = app
-        .clone()
-        .oneshot(get_request("/styles.css", None))
-        .await
-        .unwrap();
+    let (dir, _state, app) = fresh_app_production("mw_static").await;
+    // Static assets are served (or 404) without consuming the rate limit.
+    let res = send_req(&app, get_request("/styles.css", None)).await;
+    assert!(
+        !res.headers().contains_key("x-ratelimit-limit"),
+        "static assets must bypass rate limiting"
+    );
     assert!(
         res.status() == StatusCode::OK || res.status() == StatusCode::NOT_FOUND,
         "static asset returned {}",

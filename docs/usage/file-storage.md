@@ -22,6 +22,19 @@ console.log(uploadedFile.url);
 ### Via Multipart HTTP
 **POST** `/api/v1/storage/upload`
 
+## Keys and Folders
+
+Uploads through the HTTP API and through the `$fs` script global are stored under a generated
+key of the form `{uuid}.{ext}`; the name you uploaded under is preserved in the file's
+metadata and is what the dashboard lists. That flat layout keeps keys collision-free across
+tenants and sandboxes.
+
+The storage layer itself accepts keys containing slashes and creates any missing parent
+directories on write, so integrations that write through the backend directly (or replicate
+between nodes) can model folders such as `avatars/2026/user-42.png`. Listing takes a prefix
+and returns only the files under it, and reading a key that does not exist returns `404`
+rather than an empty body.
+
 ## Image Processing (Thumbnails)
 
 ApexKit can automatically generate thumbnails and resize images on the fly.

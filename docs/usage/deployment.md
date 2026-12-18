@@ -8,15 +8,30 @@ Configure your ApexKit instance using environment variables.
 
 | Variable | Description |
 | :--- | :--- |
-| `APEXKIT_PORT` | The port the server listens on (default: 5000). |
-| `APEXKIT_STORAGE_PATH` | Directory for SQLite and files (default: `./storage`). |
-| `APEXKIT_MASTER_KEY` | Secret key for gRPC replication. |
-| `APEXKIT_JWT_SECRET` | Custom secret for signing tokens. |
-| `STRIPE_SECRET`, etc. | Any custom variables for your Edge Functions. |
+| `PORT` (or `--port`) | The port the server listens on. Default `5000`. |
+| `APEXKIT_MASTER_KEY` | 32-byte base64 master key for the vault. Also used as the bearer token for node-to-node replication. Generated and printed on first boot when unset, so set it explicitly in production. |
+| `APEXKIT_MASTER_URL` | Upstream node URL for a replica. |
+| `APEXKIT_FORCE_HTTP_REPLICATION` | Set to `true` to use HTTP instead of the WebSocket replication stream. |
+| `APEXKIT_MOUNTED_FILE_STORAGE` | Base directory for uploaded files when storage is on a mounted volume; keys are resolved under it instead of the working directory. |
+| `APEXKIT_ROOT_DOMAIN` | Root domain used for tenant subdomain routing; injected into the dashboard at boot. |
+| `APEXKIT_API_KEY` | Root admin key accepted by the VS Code live-sync endpoint (`/dev/sync`). |
+| `APEXKIT_TMP_DIR`, `APEXKIT_WASM_CACHE_DIR` | Override the temp and WASM cache directories. |
+| `APEXKIT_VECTOR_*`, `APEXKIT_VISION_*`, `HF_TOKEN` | Embedding model selection and Hugging Face access. |
+| `STRIPE_SECRET`, etc. | Any custom variables for your Edge Functions; scripts read them through `$env`. |
+
+SQLite databases and the file tree live under `storage/` relative to the working directory, so
+in a container that means `/app/storage`. There is no storage-path environment variable: mount
+the volume there (or point `APEXKIT_MOUNTED_FILE_STORAGE` at it for uploads only).
+
+Runtime limits are tunable too, and all of them are optional: `FILE_UPLOAD_LIMIT`,
+`ARCHIVE_LIMIT`, `CACHE_TTL`, `SCRIPT_CACHE_SIZE`, `SCRIPT_EXECUTION_TIMEOUT`,
+`DB_BATCH_SIZE`, `DB_FLUSH_MS`, `QUEUE_*` (job timeouts and CPU windows) and
+`SCOPE_HTTP_LIMIT` / `SCOPE_EXECUTION_LIMIT` (per-tenant quotas).
 
 ## 2. Persistence
 
-Ensure the `APEXKIT_STORAGE_PATH` is mounted to a persistent volume. If you are using Docker:
+Mount a persistent volume at `/app/storage`, where the container writes every database and
+uploaded file. If you are using Docker:
 
 ```bash
 docker run -p 5000:5000 \
@@ -39,8 +54,16 @@ api.yourdomain.com {
 
 ApexKit includes an automated backup system.
 
-- **Manual Backup**: Go to **Admin > Backups > Create Backup**.
-- **Automated**: Set the `APEXKIT_BACKUP_INTERVAL` (e.g., `daily`) and `APEXKIT_BACKUP_S3_BUCKET` to stream backups to the cloud.
+- **Manual Backup**: **Admin > Backups > Create Backup**, or `POST /api/v1/admin/backup`.
+- **Listing and download**: `GET /api/v1/admin/backups` and
+  `GET /api/v1/admin/backups/{filename}`.
+- **Restore**: `POST /api/v1/admin/restore` from a server-side archive, or
+  `POST /api/v1/admin/backups/{filename}` to restore an uploaded one.
+- **Scheduled**: configure the schedule and S3 target in **Settings > System Backups**; the
+  built-in cron scheduler runs it, so no external timer is needed. Backup retention is capped
+  by `MAX_BACKUPS` in the S3-syncing hosting scripts (see `hosting/README.md`).
+- **CLI**: `apexkit backup --out <file>` and `apexkit restore <file>` work offline, which is
+  what the stateless hosting entrypoints use.
 
 ## 5. Security Checklist
 

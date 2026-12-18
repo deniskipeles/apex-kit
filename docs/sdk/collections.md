@@ -101,6 +101,23 @@ const hits = await apex.collection('products').searchRecordsInstantlyWithOSE("ip
 // Returns: [{ id: 1, score: 2.1, snippet: { name: "<b>iPhone</b> 15" } }]
 ```
 
+### How matching works
+
+Each whitespace-separated token is matched several ways against every indexed text field,
+and the per-field clauses are combined with `OR` (a record matching any token is returned,
+ranked by score):
+
+1. **Exact term** — highest boost, so typing `app` ranks the word `app` above `apple`.
+2. **Prefix** — `runn` finds `running`, which is what makes search-as-you-type work.
+3. **Fuzzy** — edit distance 1 for tokens of four or more characters, so `iphne` finds
+   `iphone`.
+4. **Stem** — the query token is run through the same `en_stem` analyzer used at index time,
+   so `running`, `runs` and `run` all reach the stored term `run`.
+Numeric tokens also match numeric fields exactly (`"42"` finds `views: 42`).
+
+Writes are visible to search immediately: indexing a record commits and reloads the reader
+before the call returns, so a create followed by a search never misses the new document.
+
 ---
 
 ## 4. Multimodal Vector Search (AI)
