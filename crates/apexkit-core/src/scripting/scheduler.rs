@@ -310,7 +310,10 @@ mod tests {
         let start = Instant::now();
         park_until_scheduled(&control);
         assert!(start.elapsed() < PARK_DEADLINE);
-        assert!(!*control.running.lock().unwrap(), "the slot token is consumed");
+        assert!(
+            !*control.running.lock().unwrap(),
+            "the slot token is consumed"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -324,6 +327,9 @@ mod tests {
         });
 
         park_until_scheduled(&control);
-        assert!(!*control.running.lock().unwrap(), "slot token consumed on wake");
+        assert!(
+            !*control.running.lock().unwrap(),
+            "slot token consumed on wake"
+        );
     }
 }
