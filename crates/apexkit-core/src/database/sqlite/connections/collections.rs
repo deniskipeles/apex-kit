@@ -1,7 +1,5 @@
 use super::ApexKit;
-use crate::database::sqlite::utils::{
-    apply_index_changes, plan_index_changes, plan_indexes, row_to_collection,
-};
+use crate::database::sqlite::utils::{apply_index_changes, plan_index_changes, row_to_collection};
 use crate::database::traits::{CollectionStore, IntoSqlVal};
 use crate::models::schema::CollectionSchema;
 use crate::models::{Collection, FieldType};
@@ -340,27 +338,8 @@ impl CollectionStore for ApexKit {
             .await
             .map_err(map_err)?;
 
-        self.data_batcher
-            .execute(
-                "DELETE FROM records WHERE collection_id = ?1".into(),
-                vec![id.into_val()],
-            )
-            .await
-            .map_err(map_err)?;
-        self.data_batcher
-            .execute(
-                "DELETE FROM _relations WHERE origin_col_id = ?1".into(),
-                vec![id.into_val()],
-            )
-            .await
-            .map_err(map_err)?;
-        self.data_batcher
-            .execute(
-                "DELETE FROM _relations WHERE target_col_id = ?1".into(),
-                vec![id.into_val()],
-            )
-            .await
-            .map_err(map_err)?;
+        // `trg_collection_cascade` deletes the records, their relation rows and
+        // the collection's relation-field map in the same statement.
         self.data_batcher
             .execute(
                 "DELETE FROM collections WHERE id = ?1".into(),
@@ -384,7 +363,7 @@ impl ApexKit {
     ) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let change = {
             let conn = self.get_data_read().await;
-            plan_index_changes(&conn, col_id, plan_indexes(col_id, schema))?
+            plan_index_changes(&conn, col_id, schema)?
         };
         apply_index_changes(&self.data_batcher, col_id, change).await
     }

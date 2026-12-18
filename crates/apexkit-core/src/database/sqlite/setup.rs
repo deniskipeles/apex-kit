@@ -238,12 +238,13 @@ pub fn setup_data(conn: &Connection) -> Result<()> {
     );
 
     conn.execute("CREATE TABLE IF NOT EXISTS _storage_files (id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT NOT NULL, original_name TEXT NOT NULL, mime_type TEXT NOT NULL, size INTEGER NOT NULL, user_id INTEGER, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)", [])?;
-    conn.execute("CREATE TABLE IF NOT EXISTS _relations (id INTEGER PRIMARY KEY AUTOINCREMENT, origin_col_id INTEGER NOT NULL, origin_rec_id INTEGER NOT NULL, target_col_id INTEGER NOT NULL, target_rec_id INTEGER NOT NULL, rel_name TEXT NOT NULL, properties JSON)", [])?;
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_relations_origin ON _relations(origin_col_id, origin_rec_id, rel_name)", [])?;
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_relations_target ON _relations(target_col_id, target_rec_id)", [])?;
 
-    // [FIX] Unique constraint to prevent duplicate relationship links
-    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_relations_unique ON _relations(origin_col_id, origin_rec_id, target_col_id, target_rec_id, rel_name)", [])?;
+    migrate_relations_table(conn)?;
+    // Which relation fields a collection has, and where they point. Triggers need
+    // this as data: a trigger cannot read the collection's JSON schema.
+    conn.execute("CREATE TABLE IF NOT EXISTS _relation_fields (collection_id INTEGER NOT NULL, rel_name TEXT NOT NULL, target_col_id INTEGER NOT NULL, PRIMARY KEY (collection_id, rel_name))", [])?;
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_relations_target ON _relations(target_col_id, target_rec_id, rel_name)", [])?;
+    install_relation_triggers(conn)?;
 
     // Uniqueness is enforced by SQLite partial expression indexes on `records`
     // (see `reconcile_indexes_sync`); the old side table is gone.
@@ -266,6 +267,115 @@ pub fn setup_data(conn: &Connection) -> Result<()> {
     )?;
 
     backfill_collection_indexes(conn)?;
+    Ok(())
+}
+
+/// Rebuild `_relations` in its lean shape: no surrogate `id`, no unused
+/// `properties`, and the natural key as PRIMARY KEY so a duplicate link is
+/// impossible without a second index.
+fn migrate_relations_table(conn: &Connection) -> Result<()> {
+    let mut columns: Vec<String> = Vec::new();
+    {
+        let mut stmt = conn.prepare("PRAGMA table_info(_relations)")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            columns.push(row.get::<_, String>(1)?);
+        }
+    }
+
+    if !columns.is_empty() && !columns.iter().any(|c| c == "id" || c == "properties") {
+        return Ok(());
+    }
+
+    // Renaming a table re-parses every trigger in the schema, and the relation
+    // triggers reference `_relations`, which is absent mid-rebuild.
+    drop_relation_triggers(conn)?;
+
+    let copy = if columns.is_empty() {
+        ""
+    } else {
+        "INSERT OR IGNORE INTO _relations_new (origin_col_id, origin_rec_id, rel_name, target_col_id, target_rec_id)
+           SELECT origin_col_id, origin_rec_id, rel_name, target_col_id, target_rec_id FROM _relations;
+         DROP TABLE _relations;"
+    };
+
+    conn.execute_batch(&format!(
+        "BEGIN;
+         CREATE TABLE IF NOT EXISTS _relations_new (
+             origin_col_id INTEGER NOT NULL,
+             origin_rec_id INTEGER NOT NULL,
+             rel_name      TEXT    NOT NULL,
+             target_col_id INTEGER NOT NULL,
+             target_rec_id INTEGER NOT NULL,
+             PRIMARY KEY (origin_col_id, origin_rec_id, rel_name, target_rec_id)
+         );
+         {copy}
+         ALTER TABLE _relations_new RENAME TO _relations;
+         COMMIT;"
+    ))?;
+    Ok(())
+}
+
+/// Keep `_relations` and collection deletes in step with `records`, in SQL.
+///
+/// The triggers read the relation targets from `_relation_fields` rather than
+/// from the collection schema, so they stay correct for any schema shape. Array
+/// valued relation fields are not expanded: validation rejects them.
+fn drop_relation_triggers(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "DROP TRIGGER IF EXISTS trg_relations_on_insert;
+         DROP TRIGGER IF EXISTS trg_relations_on_update;
+         DROP TRIGGER IF EXISTS trg_relations_on_delete;
+         DROP TRIGGER IF EXISTS trg_collection_cascade;",
+    )?;
+    Ok(())
+}
+
+fn install_relation_triggers(conn: &Connection) -> Result<()> {
+    drop_relation_triggers(conn)?;
+    conn.execute_batch(
+        "CREATE TRIGGER trg_relations_on_insert AFTER INSERT ON records
+         BEGIN
+             INSERT OR IGNORE INTO _relations
+                 (origin_col_id, origin_rec_id, rel_name, target_col_id, target_rec_id)
+             SELECT rf.collection_id, NEW.id, rf.rel_name, rf.target_col_id,
+                    CAST(json_extract(NEW.data, '$.' || rf.rel_name) AS INTEGER)
+               FROM _relation_fields rf
+              WHERE rf.collection_id = NEW.collection_id
+                AND json_type(NEW.data, '$.' || rf.rel_name) IS NOT NULL
+                AND CAST(json_extract(NEW.data, '$.' || rf.rel_name) AS INTEGER) <> 0;
+         END;
+
+         CREATE TRIGGER trg_relations_on_update AFTER UPDATE OF data ON records
+         BEGIN
+             DELETE FROM _relations
+              WHERE origin_col_id = OLD.collection_id AND origin_rec_id = OLD.id;
+             INSERT OR IGNORE INTO _relations
+                 (origin_col_id, origin_rec_id, rel_name, target_col_id, target_rec_id)
+             SELECT rf.collection_id, NEW.id, rf.rel_name, rf.target_col_id,
+                    CAST(json_extract(NEW.data, '$.' || rf.rel_name) AS INTEGER)
+               FROM _relation_fields rf
+              WHERE rf.collection_id = NEW.collection_id
+                AND json_type(NEW.data, '$.' || rf.rel_name) IS NOT NULL
+                AND CAST(json_extract(NEW.data, '$.' || rf.rel_name) AS INTEGER) <> 0;
+         END;
+
+         CREATE TRIGGER trg_relations_on_delete AFTER DELETE ON records
+         BEGIN
+             DELETE FROM _relations
+              WHERE origin_col_id = OLD.collection_id AND origin_rec_id = OLD.id;
+             DELETE FROM _relations
+              WHERE target_col_id = OLD.collection_id AND target_rec_id = OLD.id;
+         END;
+
+         CREATE TRIGGER trg_collection_cascade AFTER DELETE ON collections
+         BEGIN
+             DELETE FROM _relation_fields WHERE collection_id = OLD.id;
+             DELETE FROM _relations
+              WHERE origin_col_id = OLD.id OR target_col_id = OLD.id;
+             DELETE FROM records WHERE collection_id = OLD.id;
+         END;",
+    )?;
     Ok(())
 }
 

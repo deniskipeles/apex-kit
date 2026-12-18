@@ -408,6 +408,39 @@ failed` → `400`, mapped in `api/data/records.rs::map_write_error`. Note that
 `#[utoipa::path]` must stay adjacent to its handler: a helper inserted between
 them makes utoipa parse the helper as an endpoint.
 
+**Relations are derived, not written.** `_relations` is a projection of the
+record payload, maintained by triggers, and there is no `sync_relations` any
+more. Its shape is `(origin_col_id, origin_rec_id, rel_name, target_col_id,
+target_rec_id)` with the natural key as PRIMARY KEY — no surrogate `id`, no
+`properties`. A trigger cannot read a collection's JSON schema, so the targets
+live in `_relation_fields(collection_id, rel_name, target_col_id)`, which the
+same reconcile step that manages indexes fills in (target collections resolve by
+name or by id).
+
+| Trigger | Effect |
+| :--- | :--- |
+| `trg_relations_on_insert` | rows from `json_extract(NEW.data, '$.rel')` |
+| `trg_relations_on_update` | delete this record's rows, re-derive them |
+| `trg_relations_on_delete` | drop the rows on both sides |
+| `trg_collection_cascade` | records, relation rows, field map in one statement |
+
+Consequences that bite:
+
+- A relation is read from the payload, so `0`, `null` and a missing key mean "no
+  relation". `update_record` merges into the stored data, so omitting the field
+  keeps the old link; clearing it needs an explicit `null`.
+- An explicit `create_relation` row is not in the payload and is dropped the next
+  time that record's data is rewritten. The payload wins.
+- Array valued relation fields are not expanded. Validation rejects them.
+- `ALTER TABLE ... RENAME` re-parses every trigger, so
+  `migrate_relations_table` drops the relation triggers before rebuilding and
+  `install_relation_triggers` recreates them. Without that, boot fails with
+  `no such table: main._relations`.
+- No foreign keys are declared yet: `ON DELETE CASCADE` would depend on
+  `PRAGMA foreign_keys` being set on every connection, including the replication
+  apply path. Cascades are triggers for now, and a relation may still point at a
+  record that does not exist.
+
 **Testing.** `crates/apexkit-core/tests/sql_index_test.rs` covers per-collection
 scoping, NULL exclusion, composite tuples, relation uniqueness, rename rebuild,
 drop-on-delete and the removed side table. Before spending a CI cycle on

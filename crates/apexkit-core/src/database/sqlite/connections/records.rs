@@ -278,9 +278,6 @@ impl RecordStore for ApexKit {
             vec![rusqlite::types::Value::Blob(jsonb_bytes), collection_id.into_val(), record_id.into_val()]
         ).await.map_err(map_write_error)?;
 
-        self.sync_relations(collection_id, record_id, &merged_data, &schema)
-            .await?;
-
         Ok(Record {
             id: record_id,
             data: merged_data,
@@ -370,20 +367,13 @@ impl RecordStore for ApexKit {
                 "DELETE FROM records WHERE collection_id = ?1 AND id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))".into(),
                 vec![del_col_id.into_val(), del_rec_id.into_val()],
             );
-            let f3 = self.data_batcher.execute(
-                "DELETE FROM _relations WHERE origin_col_id=?1 AND origin_rec_id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))".into(),
-                vec![del_col_id.into_val(), del_rec_id.into_val()],
-            );
-            let f4 = self.data_batcher.execute(
-                "DELETE FROM _relations WHERE target_col_id=?1 AND target_rec_id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))".into(),
-                vec![del_col_id.into_val(), del_rec_id.into_val()],
-            );
             let f5 = self.vector_batcher.execute(
                 "DELETE FROM vectors WHERE collection_id = ?1 AND record_id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))".into(),
                 vec![del_col_id.into_val(), del_rec_id.into_val()],
             );
 
-            let _ = tokio::try_join!(f1, f3, f4).map_err(map_err)?;
+            // `trg_relations_on_delete` removes this record's rows on both sides.
+            let _ = f1.await.map_err(map_err)?;
             let _ = f5.await.map_err(map_err)?;
 
             let _ = self.search.delete_record(del_col_id, del_rec_id);
@@ -480,85 +470,8 @@ impl ApexKit {
         };
 
         // A duplicate value fails the INSERT itself (UNIQUE index), so there is no
-        // half-written record to compensate for.
-        self.sync_relations(collection_id, actual_record_id, &final_data, &schema)
-            .await?;
-
+        // half-written record to compensate for, and `trg_relations_on_insert`
+        // writes the relation rows from the same JSONB payload.
         Ok(actual_record_id)
-    }
-
-    pub(crate) async fn sync_relations(
-        &self,
-        collection_id: i64,
-        record_id: i64,
-        data: &Value,
-        schema: &CollectionSchema,
-    ) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        for (rel_name, rel_def) in &schema.relations {
-            if let Some(val) = data.get(rel_name) {
-                // [V2 MIGRATION SAFE]: Cast the parameter instead of the column to maintain O(1) Index lookups
-                self.data_batcher.execute(
-                    "DELETE FROM _relations WHERE origin_col_id=?1 AND origin_rec_id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER)) AND rel_name=?3".into(),
-                    vec![collection_id.into_val(), record_id.into_val(), rel_name.clone().into_val()]
-                ).await.map_err(|e| Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>)?;
-
-                let mut target_ids = Vec::new();
-                if let Value::Array(arr) = val {
-                    for v in arr {
-                        let tid = match v {
-                            Value::String(s) => s.parse::<i64>().unwrap_or(0),
-                            Value::Number(n) => n.as_i64().unwrap_or(0),
-                            _ => 0,
-                        };
-                        if tid != 0 {
-                            target_ids.push(tid);
-                        }
-                    }
-                } else {
-                    let tid = match val {
-                        Value::String(s) => s.parse::<i64>().unwrap_or(0),
-                        Value::Number(n) => n.as_i64().unwrap_or(0),
-                        _ => 0,
-                    };
-                    if tid != 0 {
-                        target_ids.push(tid);
-                    }
-                }
-
-                if target_ids.is_empty() {
-                    continue;
-                }
-
-                let identifier = &rel_def.target_collection;
-                let mut target_col_id: Option<i64> = None;
-
-                {
-                    let conn = self.get_data_read().await;
-                    let mut name_stmt =
-                        conn.prepare("SELECT id FROM collections WHERE name = ?1")?;
-                    let mut name_rows = name_stmt.query(rusqlite::params![identifier.clone()])?;
-                    if let Some(r) = name_rows.next()? {
-                        target_col_id = Some(r.get(0)?);
-                    } else if let Ok(id_num) = identifier.parse::<i64>() {
-                        let mut id_stmt =
-                            conn.prepare("SELECT id FROM collections WHERE id = ?1")?;
-                        let mut id_rows = id_stmt.query(rusqlite::params![id_num])?;
-                        if id_rows.next()?.is_some() {
-                            target_col_id = Some(id_num);
-                        }
-                    }
-                }
-
-                if let Some(tc_id) = target_col_id {
-                    for target_rec_id in target_ids {
-                        self.data_batcher.execute(
-                            "INSERT OR IGNORE INTO _relations (origin_col_id,origin_rec_id,target_col_id,target_rec_id,rel_name) VALUES (?1,?2,?3,?4,?5)".into(),
-                            vec![collection_id.into_val(), record_id.into_val(), tc_id.into_val(), target_rec_id.into_val(), rel_name.clone().into_val()]
-                        ).await.map_err(|e| Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>)?;
-                    }
-                }
-            }
-        }
-        Ok(())
     }
 }

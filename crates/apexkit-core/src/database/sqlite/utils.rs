@@ -287,6 +287,36 @@ fn legacy_index_col_id(name: &str) -> Option<i64> {
 pub struct IndexChange {
     drop_names: Vec<String>,
     create: Vec<IndexPlan>,
+    /// `(rel_name, target_col_id)` for every resolvable relation field.
+    relation_fields: Vec<(String, i64)>,
+}
+
+/// Resolve a relation's `target_collection`, which is either a name or an id.
+fn resolve_collection(conn: &Connection, identifier: &str) -> Option<i64> {
+    if let Ok(id) = conn.query_row(
+        "SELECT id FROM collections WHERE name = ?1",
+        rusqlite::params![identifier],
+        |row| row.get::<_, i64>(0),
+    ) {
+        return Some(id);
+    }
+    let id = identifier.parse::<i64>().ok()?;
+    conn.query_row(
+        "SELECT id FROM collections WHERE id = ?1",
+        rusqlite::params![id],
+        |row| row.get::<_, i64>(0),
+    )
+    .ok()
+}
+
+fn plan_relation_fields(conn: &Connection, schema: &CollectionSchema) -> Vec<(String, i64)> {
+    schema
+        .relations
+        .iter()
+        .filter_map(|(rel_name, def)| {
+            resolve_collection(conn, &def.target_collection).map(|id| (rel_name.clone(), id))
+        })
+        .collect()
 }
 
 /// Diff the schema against `_applied_indexes` plus `sqlite_master`, and fail
@@ -294,8 +324,10 @@ pub struct IndexChange {
 pub fn plan_index_changes(
     conn: &Connection,
     col_id: i64,
-    plans: Vec<IndexPlan>,
+    schema: &CollectionSchema,
 ) -> std::result::Result<IndexChange, Box<dyn std::error::Error + Send + Sync>> {
+    let plans = plan_indexes(col_id, schema);
+    let relation_fields = plan_relation_fields(conn, schema);
     let mut ledger: HashMap<String, (String, String)> = HashMap::new();
     {
         let mut stmt = conn.prepare(
@@ -358,7 +390,11 @@ pub fn plan_index_changes(
         create.push(plan);
     }
 
-    Ok(IndexChange { drop_names, create })
+    Ok(IndexChange {
+        drop_names,
+        create,
+        relation_fields,
+    })
 }
 
 const UPSERT_LEDGER: &str = "INSERT INTO _applied_indexes (index_name, collection_id, kind, fields) \
@@ -408,6 +444,29 @@ pub async fn apply_index_changes(
             .map_err(batcher_err)?;
     }
 
+    batcher
+        .execute(
+            "DELETE FROM _relation_fields WHERE collection_id = ?1".into(),
+            vec![col_id.into_val()],
+        )
+        .await
+        .map_err(batcher_err)?;
+    for (rel_name, target_col_id) in change.relation_fields {
+        batcher
+            .execute(
+                "INSERT OR REPLACE INTO _relation_fields (collection_id, rel_name, target_col_id) \
+                 VALUES (?1, ?2, ?3)"
+                    .into(),
+                vec![
+                    col_id.into_val(),
+                    rel_name.into_val(),
+                    target_col_id.into_val(),
+                ],
+            )
+            .await
+            .map_err(batcher_err)?;
+    }
+
     Ok(())
 }
 
@@ -418,7 +477,7 @@ pub fn reconcile_indexes_sync(
     col_id: i64,
     schema: &CollectionSchema,
 ) -> IndexResult {
-    let change = plan_index_changes(conn, col_id, plan_indexes(col_id, schema))?;
+    let change = plan_index_changes(conn, col_id, schema)?;
 
     for name in change.drop_names {
         conn.execute(&format!("DROP INDEX IF EXISTS \"{}\"", name), [])?;
@@ -433,6 +492,18 @@ pub fn reconcile_indexes_sync(
         conn.execute(
             UPSERT_LEDGER,
             rusqlite::params![plan.name, col_id, plan.kind, plan.fields],
+        )?;
+    }
+
+    conn.execute(
+        "DELETE FROM _relation_fields WHERE collection_id = ?1",
+        rusqlite::params![col_id],
+    )?;
+    for (rel_name, target_col_id) in change.relation_fields {
+        conn.execute(
+            "INSERT OR REPLACE INTO _relation_fields (collection_id, rel_name, target_col_id) \
+             VALUES (?1, ?2, ?3)",
+            rusqlite::params![col_id, rel_name, target_col_id],
         )?;
     }
 

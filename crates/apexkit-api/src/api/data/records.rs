@@ -802,7 +802,7 @@ pub async fn create_relation(
         &p.relation_name,
     )
     .await
-    .map_err(|e| AppError::UnknownError(e.to_string()))?;
+    .map_err(|e| map_write_error(e.as_ref()))?;
 
     // [LOG]
     let meta = extract_log_meta(
@@ -865,7 +865,7 @@ pub async fn delete_relation(
         &p.relation_name,
     )
     .await
-    .map_err(|e| AppError::UnknownError(e.to_string()))?;
+    .map_err(|e| map_write_error(e.as_ref()))?;
 
     // [LOG]
     let meta = extract_log_meta(&headers, Some(addr), json!({ "relation": p.relation_name }));
