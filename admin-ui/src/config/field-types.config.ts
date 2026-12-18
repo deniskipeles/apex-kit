@@ -11,7 +11,6 @@ import {
   UploadCloud,
   Database,
   Binary,
-  Braces,
   UserCheck,
 } from 'lucide-react';
 

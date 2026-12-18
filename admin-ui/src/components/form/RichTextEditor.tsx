@@ -4,22 +4,33 @@ import { FieldLabel } from './FieldLabel';
 import GeminiEditor from '../../components/texteditor/components/GeminiEditor';
 import { APEX_RICH_TEXT_EDITOR_DEFAULT } from '@/src/constants';
 
-export const RichTextEditor = React.forwardRef<HTMLTextAreaElement, any>(
+interface RichTextEditorProps extends Omit<
+  React.TextareaHTMLAttributes<HTMLTextAreaElement>,
+  'onChange'
+> {
+  label?: string;
+  error?: string;
+  onChange?: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
+}
+
+export const RichTextEditor = React.forwardRef<HTMLTextAreaElement, RichTextEditorProps>(
   ({ label, error, required, className, value, defaultValue, onChange, name, ...props }, ref) => {
     // 1. Initialize state from props (Controlled or Uncontrolled)
     // If 'value' is provided (controlled), use it. Otherwise use defaultValue or empty string.
+    const currentValue = value == null ? '' : String(value);
+    const defaultString = defaultValue == null ? '' : String(defaultValue);
     const defaultValueToSet =
-      value && value.length > 0
-        ? value
-        : defaultValue && defaultValue.length > 0
-          ? defaultValue
+      currentValue.length > 0
+        ? currentValue
+        : defaultString.length > 0
+          ? defaultString
           : APEX_RICH_TEXT_EDITOR_DEFAULT;
     const [editorContent, setEditorContent] = useState<string>(defaultValueToSet);
 
     // 2. Sync state if the parent's value changes (e.g. data loaded from API)
     useEffect(() => {
       if (value !== undefined && value !== null && value !== '') {
-        setEditorContent(value);
+        setEditorContent(String(value));
       }
     }, [value]);
 
@@ -37,8 +48,7 @@ export const RichTextEditor = React.forwardRef<HTMLTextAreaElement, any>(
             type: 'textarea',
           },
         };
-        // @ts-ignore - Passing synthetic event to standard handler
-        onChange(syntheticEvent);
+        onChange(syntheticEvent as unknown as React.ChangeEvent<HTMLTextAreaElement>);
       }
     };
 

@@ -1,16 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Settings2,
-  Plus,
-  Trash2,
-  Edit2,
-  Lock,
-  Eye,
-  EyeOff,
-  RefreshCw,
-  FileJson,
-  Type,
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Settings2, Plus, Trash2, Edit2, Lock, RefreshCw, FileJson, Type } from 'lucide-react';
 import {
   Card,
   CardHeader,
@@ -26,11 +15,11 @@ import { Dialog } from '../../../components/ui/Dialog';
 import { JSONEditor } from '../../../components/form/JsonEditor'; // Import JSON Editor
 import { configService, ConfigItem } from '@/src/features/settings/services/configService';
 import { useToast } from '../../../components/feedback/Toast';
+import type { InputChangeEvent } from '../../../types/events';
 
 export const ConfigSettings = () => {
   // state ...
   const [configs, setConfigs] = useState<ConfigItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ConfigItem | null>(null);
 
@@ -44,21 +33,18 @@ export const ConfigSettings = () => {
   const { toast } = useToast();
 
   // ... loadConfigs, handleDelete ...
-  const loadConfigs = async () => {
-    setIsLoading(true);
+  const loadConfigs = useCallback(async () => {
     try {
       const data = await configService.list();
       setConfigs(data);
-    } catch (e) {
+    } catch {
       toast('Failed to load system configs', 'error');
-    } finally {
-      setIsLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadConfigs();
-  }, []);
+  }, [loadConfigs]);
 
   const handleDelete = async (key: string) => {
     if (!confirm(`Are you sure you want to delete '${key}'? This may break system functionality.`))
@@ -67,7 +53,7 @@ export const ConfigSettings = () => {
       await configService.delete(key);
       toast('Configuration deleted', 'success');
       loadConfigs();
-    } catch (e) {
+    } catch {
       toast('Failed to delete', 'error');
     }
   };
@@ -90,7 +76,9 @@ export const ConfigSettings = () => {
             // Prettify
             val = JSON.stringify(parsed, null, 2);
           }
-        } catch {}
+        } catch {
+          // Not JSON: keep the raw text.
+        }
       }
 
       setIsJsonMode(isJson);
@@ -126,7 +114,7 @@ export const ConfigSettings = () => {
       toast(`Configuration '${formKey}' saved`, 'success');
       setIsModalOpen(false);
       loadConfigs();
-    } catch (e) {
+    } catch {
       toast('Failed to save configuration', 'error');
     } finally {
       setIsSaving(false);
@@ -305,7 +293,7 @@ export const ConfigSettings = () => {
             <Label required>Config Key</Label>
             <Input
               value={formKey}
-              onChange={(e: any) => setFormKey(e.target.value)}
+              onChange={(e: InputChangeEvent) => setFormKey(e.target.value)}
               placeholder="e.g. STRIPE_SECRET_KEY"
               disabled={!!editingItem}
               className="font-mono"
@@ -347,7 +335,7 @@ export const ConfigSettings = () => {
                 <Input
                   type={formEncrypt ? 'password' : 'text'}
                   value={formValue}
-                  onChange={(e: any) => setFormValue(e.target.value)}
+                  onChange={(e: InputChangeEvent) => setFormValue(e.target.value)}
                   placeholder="Enter value..."
                 />
               </div>

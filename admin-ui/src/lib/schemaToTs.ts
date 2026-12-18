@@ -1,4 +1,4 @@
-import { Collection, SchemaField } from '../types';
+import { Collection } from '../types';
 
 const mapType = (type: string): string => {
   switch (type) {

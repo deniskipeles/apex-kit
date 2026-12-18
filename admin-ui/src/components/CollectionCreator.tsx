@@ -1,17 +1,9 @@
 import React, { useState } from 'react';
-import {
-  Button,
-  Input,
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  Label,
-  Badge,
-} from './ui/Elements';
-import { Save, Shield, AlertCircle } from 'lucide-react';
+import { Button, Input, Card, CardHeader, CardTitle, CardContent, Label } from './ui/Elements';
+import { Save, Shield } from 'lucide-react';
 import { SchemaBuilder } from './SchemaBuilder';
 import { SchemaField } from '../types';
+import type { InputChangeEvent } from '../types/events';
 
 interface CollectionCreatorProps {
   onCancel: () => void;
@@ -72,7 +64,7 @@ export const CollectionCreator = ({ onCancel }: CollectionCreatorProps) => {
                 <Input
                   placeholder="e.g. posts, users, orders"
                   value={name}
-                  onChange={(e: any) => setName(e.target.value)}
+                  onChange={(e: InputChangeEvent) => setName(e.target.value)}
                   className="bg-background"
                 />
                 <p className="text-[10px] text-muted-foreground">
@@ -84,7 +76,7 @@ export const CollectionCreator = ({ onCancel }: CollectionCreatorProps) => {
                 <Input
                   placeholder="Brief description of this collection..."
                   value={description}
-                  onChange={(e: any) => setDescription(e.target.value)}
+                  onChange={(e: InputChangeEvent) => setDescription(e.target.value)}
                   className="bg-background"
                 />
               </div>
@@ -136,7 +128,7 @@ export const CollectionCreator = ({ onCancel }: CollectionCreatorProps) => {
                         className="font-mono text-xs h-9 bg-background/50 focus:bg-background transition-colors pr-8"
                         placeholder="Public"
                         value={rules[rule.key as keyof typeof rules]}
-                        onChange={(e: any) =>
+                        onChange={(e: InputChangeEvent) =>
                           setRules({
                             ...rules,
                             [rule.key]: e.target.value,

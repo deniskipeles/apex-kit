@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { UploadCloud, X } from 'lucide-react';
-import { Button } from '../form/FormPrimitives';
+
 import { FileThumbnail } from './FileThumbnail';
 import { formatFileSize } from '../../lib/formatters';
 

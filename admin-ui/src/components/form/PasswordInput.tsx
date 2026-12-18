@@ -3,7 +3,12 @@ import { Lock, Eye, EyeOff } from 'lucide-react';
 import { Input } from './FormPrimitives';
 import { FieldLabel } from './FieldLabel';
 
-export const PasswordInput = React.forwardRef<HTMLInputElement, any>(
+interface PasswordInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  label?: string;
+  error?: string;
+}
+
+export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
   ({ label, error, required, className, ...props }, ref) => {
     const [show, setShow] = useState(false);
     return (

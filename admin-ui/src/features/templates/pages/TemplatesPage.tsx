@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Edit, LayoutTemplate, ExternalLink } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Plus, Trash2, Edit, ExternalLink } from 'lucide-react';
 import { Button, Badge } from '../../../components/ui/Elements';
 import { DataGrid } from '../../../components/data/DataGrid';
 import { TemplateEditor } from '../components/TemplateEditor';
@@ -19,21 +19,21 @@ export const TemplatesPage = () => {
 
   const { toast } = useToast();
 
-  const loadTemplates = async () => {
+  const loadTemplates = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await templatesService.list();
       setTemplates(data);
-    } catch (e) {
+    } catch {
       toast('Failed to load templates', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadTemplates();
-  }, []);
+  }, [loadTemplates]);
 
   const handleSave = async (data: Partial<Template>) => {
     if (selectedTemplate) {
@@ -104,7 +104,7 @@ export const TemplatesPage = () => {
           <Button
             size="icon"
             variant="ghost"
-            onClick={(e: any) => {
+            onClick={(e) => {
               e.stopPropagation();
               setSelectedTemplate(t);
               setEditorOpen(true);
@@ -115,7 +115,7 @@ export const TemplatesPage = () => {
           <Button
             size="icon"
             variant="ghost"
-            onClick={(e: any) => {
+            onClick={(e) => {
               e.stopPropagation();
               setDeleteId(t.id);
             }}

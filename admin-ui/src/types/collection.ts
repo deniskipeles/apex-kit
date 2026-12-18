@@ -23,9 +23,10 @@ export interface SchemaField {
   sql_indexed?: boolean;
   auto?: boolean;
   system?: boolean;
-  default?: any;
-  uid: string;
-  position: number;
+  default?: unknown;
+  // Assigned by the server when a new field is created.
+  uid?: string;
+  position?: number;
   vectorize?: boolean;
   // --- Dynamic Validation ---
 
@@ -61,6 +62,7 @@ export interface CollectionRules {
   create?: string;
   update?: string;
   delete?: string;
+  admin?: string;
 }
 
 export interface Collection {
@@ -72,5 +74,5 @@ export interface Collection {
   fieldHistory?: Record<string, string[]>; // "current_name" -> ["old1", "old2"]
   created: string;
   updated: string;
-  compositeUnique: string[];
+  compositeUnique: string[][];
 }

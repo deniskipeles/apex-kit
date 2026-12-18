@@ -11,7 +11,7 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Elements';
 
 interface LogsChartProps {
-  data: any[];
+  data: { name: string; requests: number; errors: number }[];
   isLoading?: boolean;
 }
 

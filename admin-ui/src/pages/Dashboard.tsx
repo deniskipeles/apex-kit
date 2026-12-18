@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   RefreshCw,
   Activity,
@@ -23,10 +23,12 @@ import { Dialog } from '../components/ui/Dialog';
 import { LineChart } from '../components/charts/LineChart';
 import { apiClient } from '../lib/apiClient';
 import { useToast } from '../components/feedback/Toast';
+import { errorMessage } from '../lib/errors';
+import type { DashboardData, AppDetails } from '../types';
 
 export const Dashboard = () => {
-  const [data, setData] = useState<any>(null);
-  const [appDetails, setAppDetails] = useState<any>(null);
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [appDetails, setAppDetails] = useState<AppDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [detailModal, setDetailModal] = useState<
@@ -34,7 +36,7 @@ export const Dashboard = () => {
   >(null);
   const { toast } = useToast();
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const [statsRes, detailsRes] = await Promise.all([
@@ -43,16 +45,16 @@ export const Dashboard = () => {
       ]);
       setData(statsRes);
       setAppDetails(detailsRes);
-    } catch (e: any) {
-      toast(e.message || 'Failed to load dashboard data', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to load dashboard data', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [fetchData]);
 
   const handleCopy = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -348,7 +350,10 @@ export const Dashboard = () => {
         ].map((stat, i) => (
           <Card
             key={i}
-            onClick={() => stat.modalKey && setDetailModal(stat.modalKey as any)}
+            onClick={() =>
+              stat.modalKey &&
+              setDetailModal(stat.modalKey as 'db' | 'vectors' | 'indexes' | 'collections')
+            }
             className={`transition-all duration-200 group overflow-hidden relative ${stat.modalKey ? 'cursor-pointer hover:border-primary/50 hover:shadow-md hover:-translate-y-0.5' : 'hover:border-border'}`}
           >
             <div
@@ -411,7 +416,7 @@ export const Dashboard = () => {
                 </div>
               ) : (
                 <div className="divide-y divide-border/50">
-                  {recent_logs.map((log: any) => (
+                  {recent_logs.map((log) => (
                     <div
                       key={log.id}
                       className="p-4 hover:bg-secondary/10 transition-colors group flex gap-3"
@@ -465,7 +470,7 @@ export const Dashboard = () => {
             Physical file sizes of the active SQLite databases in this environment.
           </p>
           <div className="border border-border rounded-lg overflow-hidden bg-card divide-y divide-border">
-            {db_sizes.map((db: any, i: number) => (
+            {db_sizes.map((db, i) => (
               <div key={i} className="flex justify-between items-center p-3 text-sm">
                 <span className="font-mono text-primary font-medium">{db.name}</span>
                 <span className="font-mono text-muted-foreground">{db.size_mb.toFixed(2)} MB</span>
@@ -491,7 +496,7 @@ export const Dashboard = () => {
             </div>
           ) : (
             <div className="border border-border rounded-lg overflow-hidden bg-card divide-y divide-border">
-              {vector_models.map((vm: any, i: number) => (
+              {vector_models.map((vm, i) => (
                 <div key={i} className="flex justify-between items-center p-3 text-sm">
                   <span className="font-mono text-foreground font-medium truncate pr-4">
                     {vm.model}
@@ -522,7 +527,7 @@ export const Dashboard = () => {
             </div>
           ) : (
             <div className="border border-border rounded-lg overflow-hidden bg-card divide-y divide-border max-h-[60vh] overflow-y-auto">
-              {index_sizes.map((idx: any, i: number) => (
+              {index_sizes.map((idx, i) => (
                 <div
                   key={i}
                   className="flex justify-between items-center p-3 text-sm hover:bg-secondary/10 transition-colors"
@@ -548,7 +553,7 @@ export const Dashboard = () => {
       >
         <div className="space-y-3">
           <div className="border border-border rounded-lg overflow-hidden bg-card divide-y divide-border max-h-[60vh] overflow-y-auto">
-            {top_collections.map((tc: any, i: number) => (
+            {top_collections.map((tc, i) => (
               <div
                 key={i}
                 className="flex justify-between items-center p-3 text-sm hover:bg-secondary/10 transition-colors"

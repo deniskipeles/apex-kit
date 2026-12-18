@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   Loader2,
   Settings as SettingsIcon,
@@ -10,8 +10,9 @@ import {
   Mail,
   Globe,
   ArrowUpCircle,
+  type LucideIcon,
 } from 'lucide-react';
-import { Button } from '../../../components/ui/Elements';
+
 import { GeneralSettings } from '../components/GeneralSettings';
 import { SecuritySettings } from '../components/SecuritySettings';
 import { SmtpSettings } from '../components/SmtpSettings';
@@ -49,20 +50,20 @@ export const SettingsPage = () => {
   const [activeTab, setActiveTab] = useState<Tab>('general');
   const { toast } = useToast();
 
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
-  const loadSettings = async () => {
+  const loadSettings = useCallback(async () => {
     try {
       const data = await settingsService.get();
       setSettings(data);
-    } catch (e) {
+    } catch {
       toast('Failed to load settings', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    loadSettings();
+  }, [loadSettings]);
 
   // Helper to update local state (passed to components to update UI immediately)
   const updateLocalSettings = (updates: Partial<AppSettings>) => {
@@ -87,7 +88,7 @@ export const SettingsPage = () => {
     }
   };
 
-  const tabs: { id: Tab; label: string; icon: any; desc: string }[] = [
+  const tabs: { id: Tab; label: string; icon: LucideIcon; desc: string }[] = [
     { id: 'general', label: 'General', icon: SettingsIcon, desc: 'App identity and branding' },
     { id: 'security', label: 'Security', icon: Shield, desc: 'Access control and CORS' },
     { id: 'oauth', label: 'OAuth2 Login', icon: Key, desc: 'GitHub & Google credentials' },
@@ -229,9 +230,7 @@ export const SettingsPage = () => {
               />
             )}
             {activeTab === 'config' && <ConfigSettings />}
-            {activeTab === 'tokens' && (
-              <TokenSettings settings={settings} onChange={updateLocalSettings} />
-            )}
+            {activeTab === 'tokens' && <TokenSettings />}
             {activeTab === 'ai' && (
               <AiSettings
                 settings={settings}

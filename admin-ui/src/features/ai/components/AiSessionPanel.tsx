@@ -17,11 +17,14 @@ import { PreviewPanel } from '../../../components/preview/PreviewPanel';
 import { Overlay } from '../../../components/overlay/Overlay';
 import { Dialog } from '../../../components/ui/Dialog';
 import { architectService } from '../services/architectService';
+import type { Plugin } from '../../../types';
 import { useToast } from '../../../components/feedback/Toast';
 import { APP_CONFIG } from '../../../config/app.config';
 import { AI_MODELS, DEFAULT_AI_MODEL } from '../../../config/ai-models';
 import { Select } from '../../../components/ui/Elements';
 import { AiSession } from '@/src/types';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 interface AiSessionPanelProps {
   session: AiSession | null;
@@ -67,8 +70,8 @@ export const AiSessionPanel = ({ session, onClose, onUpdate }: AiSessionPanelPro
       const updated = await architectService.chat(prompt, model);
       onUpdate(updated);
       toast('Architect has applied changes.', 'success');
-    } catch (e: any) {
-      toast(e.message, 'error');
+    } catch (e) {
+      toast(errorMessage(e), 'error');
     } finally {
       setIsThinking(false);
     }
@@ -80,8 +83,8 @@ export const AiSessionPanel = ({ session, onClose, onUpdate }: AiSessionPanelPro
       await architectService.publish(session.id);
       toast('Plugin published successfully!', 'success');
       if (showVersions) loadVersions();
-    } catch (e: any) {
-      toast(e.message, 'error');
+    } catch (e) {
+      toast(errorMessage(e), 'error');
     }
   };
 
@@ -207,7 +210,7 @@ export const AiSessionPanel = ({ session, onClose, onUpdate }: AiSessionPanelPro
             <div className="w-48">
               <Select
                 value={model}
-                onChange={(e: any) => setModel(e.target.value)}
+                onChange={(e: InputChangeEvent) => setModel(e.target.value)}
                 className="h-7 text-xs py-0"
               >
                 {AI_MODELS.map((m) => (
@@ -222,7 +225,7 @@ export const AiSessionPanel = ({ session, onClose, onUpdate }: AiSessionPanelPro
           <div className="relative">
             <Textarea
               value={input}
-              onChange={(e: any) => setInput(e.target.value)}
+              onChange={(e: InputChangeEvent) => setInput(e.target.value)}
               placeholder="Type your request..."
               className="min-h-[80px] pr-12 resize-none font-sans"
               onKeyDown={(e) => {

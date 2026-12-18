@@ -12,10 +12,12 @@ import {
   Textarea,
 } from '../../../components/ui/Elements';
 import { Dialog } from '../../../components/ui/Dialog';
-import { AppSettings } from '../../../types';
+import { AppSettings, SmtpConfig } from '../../../types';
 import { useToast } from '../../../components/feedback/Toast';
 import { PasswordInput } from '../../../components/form/PasswordInput';
 import { apiClient } from '../../../lib/apiClient';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 interface SmtpSettingsProps {
   settings: AppSettings;
@@ -36,7 +38,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
     setIsRoot(apiClient.getScope().type === 'root');
   }, []);
 
-  const updateSmtp = (key: string, value: any) => {
+  const updateSmtp = <K extends keyof SmtpConfig>(key: K, value: SmtpConfig[K]) => {
     onChange({ smtp: { ...settings.smtp, [key]: value } });
   };
 
@@ -49,8 +51,8 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
         testTemplate === 'generic' ? undefined : testTemplate
       );
       toast('Test email sent successfully', 'success');
-    } catch (e: any) {
-      toast(`Failed to send: ${e.message}`, 'error');
+    } catch (e) {
+      toast(`Failed to send: ${errorMessage(e)}`, 'error');
     } finally {
       setIsTestingEmail(false);
     }
@@ -119,7 +121,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
                 <Label>SMTP Host</Label>
                 <Input
                   value={settings.smtp.host}
-                  onChange={(e: any) => updateSmtp('host', e.target.value)}
+                  onChange={(e: InputChangeEvent) => updateSmtp('host', e.target.value)}
                   placeholder="smtp.example.com"
                 />
               </div>
@@ -128,7 +130,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
                 <Input
                   type="number"
                   value={settings.smtp.port}
-                  onChange={(e: any) => updateSmtp('port', Number(e.target.value))}
+                  onChange={(e: InputChangeEvent) => updateSmtp('port', Number(e.target.value))}
                   placeholder="587"
                 />
               </div>
@@ -138,14 +140,14 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
                 <Label>Username</Label>
                 <Input
                   value={settings.smtp.username}
-                  onChange={(e: any) => updateSmtp('username', e.target.value)}
+                  onChange={(e: InputChangeEvent) => updateSmtp('username', e.target.value)}
                 />
               </div>
               <div className="space-y-2">
                 <Label>Password</Label>
                 <PasswordInput
                   value={settings.smtp.password || ''}
-                  onChange={(e: any) => updateSmtp('password', e.target.value)}
+                  onChange={(e: InputChangeEvent) => updateSmtp('password', e.target.value)}
                   placeholder="Leave empty to keep unchanged"
                 />
               </div>
@@ -154,7 +156,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
               <Label>From Address</Label>
               <Input
                 value={settings.smtp.fromEmail}
-                onChange={(e: any) => updateSmtp('fromEmail', e.target.value)}
+                onChange={(e: InputChangeEvent) => updateSmtp('fromEmail', e.target.value)}
                 placeholder="noreply@yourdomain.com"
               />
             </div>
@@ -181,7 +183,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
                 <Textarea
                   className="font-mono text-xs min-h-[80px]"
                   value={settings.smtp.template_welcome || ''}
-                  onChange={(e: any) => updateSmtp('template_welcome', e.target.value)}
+                  onChange={(e: InputChangeEvent) => updateSmtp('template_welcome', e.target.value)}
                   placeholder="Welcome to {{app_name}}!"
                 />
               </div>
@@ -190,7 +192,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
                 <Textarea
                   className="font-mono text-xs min-h-[80px]"
                   value={settings.smtp.template_reset || ''}
-                  onChange={(e: any) => updateSmtp('template_reset', e.target.value)}
+                  onChange={(e: InputChangeEvent) => updateSmtp('template_reset', e.target.value)}
                   placeholder="Click here to reset: {{link}}"
                 />
               </div>
@@ -199,7 +201,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
                 <Textarea
                   className="font-mono text-xs min-h-[80px]"
                   value={settings.smtp.template_verify || ''}
-                  onChange={(e: any) => updateSmtp('template_verify', e.target.value)}
+                  onChange={(e: InputChangeEvent) => updateSmtp('template_verify', e.target.value)}
                   placeholder="Verify your email: {{link}}"
                 />
               </div>
@@ -211,7 +213,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
               <Label>Test Recipient</Label>
               <Input
                 value={testEmail}
-                onChange={(e: any) => setTestEmail(e.target.value)}
+                onChange={(e: InputChangeEvent) => setTestEmail(e.target.value)}
                 placeholder="your@email.com"
               />
             </div>
@@ -219,7 +221,7 @@ export const SmtpSettings = ({ settings, onChange, onSave }: SmtpSettingsProps) 
               <Label>Template to Test</Label>
               <select
                 value={testTemplate}
-                onChange={(e: any) => setTestTemplate(e.target.value)}
+                onChange={(e: InputChangeEvent) => setTestTemplate(e.target.value)}
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-card text-foreground"
               >
                 <option value="generic">Generic Test</option>

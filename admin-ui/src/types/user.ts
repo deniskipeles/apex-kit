@@ -5,4 +5,6 @@ export interface AuthUser {
   password?: string;
   scope?: string;
   metadata?: object;
+  lastActive?: string;
+  avatar?: string;
 }

@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   Users,
   LayoutTemplate,
+  type LucideIcon,
 } from 'lucide-react';
 import { Button, Badge } from '../../../components/ui/Elements';
 import { Collection } from '../../../types';
@@ -87,7 +88,7 @@ const SectionHeader = ({
   description,
 }: {
   title: string;
-  icon: any;
+  icon: LucideIcon;
   description: string;
 }) => (
   <div className="mb-6">

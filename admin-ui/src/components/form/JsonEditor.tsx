@@ -50,7 +50,7 @@ export const JSONEditor = ({
       onChange(formatted);
       setIsValid(true);
       setErrorMsg('');
-    } catch (e) {
+    } catch {
       // Ignore if invalid
     }
   };

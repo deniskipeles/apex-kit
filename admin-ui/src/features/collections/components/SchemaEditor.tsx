@@ -17,9 +17,10 @@ import {
 } from 'lucide-react';
 import { Button, Input, Switch, Label, Badge, Textarea } from '../../../components/ui/Elements';
 import { Dialog } from '../../../components/ui/Dialog';
-import { SchemaField, Collection } from '../../../types';
+import { SchemaField, Collection, FieldType } from '../../../types';
 import { collectionsService } from '../services/collectionsService';
 import { FIELD_TYPES_CONFIG } from '../../../config/field-types.config';
+import type { InputChangeEvent } from '../../../types/events';
 
 // Lazy load CollectionForm to avoid circular dependency
 const CollectionForm = React.lazy(() =>
@@ -60,7 +61,7 @@ const ValidationPreview = ({ field }: { field: SchemaField }) => {
           isValid = false;
           errMsg = 'Pattern mismatch';
         }
-      } catch (e) {
+      } catch {
         isValid = false;
         errMsg = 'Invalid Regex';
       }
@@ -106,7 +107,7 @@ const ValidationPreview = ({ field }: { field: SchemaField }) => {
       <div className="flex gap-2">
         <Input
           value={testValue}
-          onChange={(e: any) => setTestValue(e.target.value)}
+          onChange={(e: InputChangeEvent) => setTestValue(e.target.value)}
           placeholder="Test value..."
           className={`h-8 text-sm ${status === 'valid' ? 'border-emerald-500 focus-visible:ring-emerald-500' : status === 'invalid' ? 'border-destructive focus-visible:ring-destructive' : ''}`}
         />
@@ -171,18 +172,20 @@ const FieldEditorDialog = ({
         .filter((s) => s);
     }
 
-    // Clean up
-    if (updated.min === ('' as any)) updated.min = null;
-    if (updated.max === ('' as any)) updated.max = null;
-    if (updated.minLength === ('' as any)) updated.minLength = null;
-    if (updated.maxLength === ('' as any)) updated.maxLength = null;
-    if (updated.dimension === ('' as any)) updated.dimension = null;
+    const blankToNull = <K extends keyof SchemaField>(key: K) => {
+      if ((updated[key] as unknown) === '') updated[key] = null as SchemaField[K];
+    };
+    blankToNull('min');
+    blankToNull('max');
+    blankToNull('minLength');
+    blankToNull('maxLength');
+    blankToNull('dimension');
     if (!updated.vectorize) updated.dimension = null;
 
     onSave(updated);
   };
 
-  const handleCreateCollection = async (collectionData: any) => {
+  const handleCreateCollection = async (collectionData: Partial<Collection>) => {
     try {
       const newCol = await collectionsService.create(collectionData);
       setCollections((prev) => [...prev, newCol]);
@@ -211,7 +214,7 @@ const FieldEditorDialog = ({
                 <Label required>Field Name</Label>
                 <Input
                   value={data.name}
-                  onChange={(e: any) => setData({ ...data, name: e.target.value })}
+                  onChange={(e: InputChangeEvent) => setData({ ...data, name: e.target.value })}
                   placeholder="e.g. first_name"
                   className="font-mono"
                   autoFocus
@@ -240,7 +243,7 @@ const FieldEditorDialog = ({
                       onClick={() =>
                         setData({
                           ...data,
-                          type: key as any,
+                          type: key as FieldType,
                           ose_indexed: data.ose_indexed || false,
                           sql_indexed: data.sql_indexed || false,
                           vectorize: data.vectorize || false,
@@ -409,8 +412,10 @@ const FieldEditorDialog = ({
                 <div className="space-y-2">
                   <Label>Default Value</Label>
                   <Input
-                    value={data.default || ''}
-                    onChange={(e: any) => setData({ ...data, default: e.target.value })}
+                    value={data.default == null ? '' : String(data.default)}
+                    onChange={(e: InputChangeEvent) =>
+                      setData({ ...data, default: e.target.value })
+                    }
                     placeholder="Optional default..."
                     className="h-8 text-sm"
                   />
@@ -425,7 +430,7 @@ const FieldEditorDialog = ({
                     <Label>Options (one per line)</Label>
                     <Textarea
                       value={selectOptions}
-                      onChange={(e: any) => setSelectOptions(e.target.value)}
+                      onChange={(e: InputChangeEvent) => setSelectOptions(e.target.value)}
                       placeholder="Draft&#10;Published&#10;Archived"
                       className="min-h-[100px] font-mono text-xs"
                     />
@@ -440,7 +445,7 @@ const FieldEditorDialog = ({
                       <Input
                         type="number"
                         value={data.min ?? ''}
-                        onChange={(e: any) =>
+                        onChange={(e: InputChangeEvent) =>
                           setData({ ...data, min: e.target.value ? Number(e.target.value) : null })
                         }
                         className="h-8"
@@ -451,7 +456,7 @@ const FieldEditorDialog = ({
                       <Input
                         type="number"
                         value={data.max ?? ''}
-                        onChange={(e: any) =>
+                        onChange={(e: InputChangeEvent) =>
                           setData({ ...data, max: e.target.value ? Number(e.target.value) : null })
                         }
                         className="h-8"
@@ -467,7 +472,9 @@ const FieldEditorDialog = ({
                       <Label className="text-xs">Regex Pattern</Label>
                       <Input
                         value={data.pattern || ''}
-                        onChange={(e: any) => setData({ ...data, pattern: e.target.value })}
+                        onChange={(e: InputChangeEvent) =>
+                          setData({ ...data, pattern: e.target.value })
+                        }
                         className="h-8 font-mono text-xs"
                         placeholder="e.g. ^[A-Z]+$"
                       />
@@ -478,7 +485,7 @@ const FieldEditorDialog = ({
                         <Input
                           type="number"
                           value={data.minLength ?? ''}
-                          onChange={(e: any) =>
+                          onChange={(e: InputChangeEvent) =>
                             setData({
                               ...data,
                               minLength: e.target.value ? Number(e.target.value) : null,
@@ -492,7 +499,7 @@ const FieldEditorDialog = ({
                         <Input
                           type="number"
                           value={data.maxLength ?? ''}
-                          onChange={(e: any) =>
+                          onChange={(e: InputChangeEvent) =>
                             setData({
                               ...data,
                               maxLength: e.target.value ? Number(e.target.value) : null,
@@ -513,7 +520,7 @@ const FieldEditorDialog = ({
                       <Input
                         type="number"
                         value={data.maxSize ?? ''}
-                        onChange={(e: any) =>
+                        onChange={(e: InputChangeEvent) =>
                           setData({
                             ...data,
                             maxSize: e.target.value ? Number(e.target.value) : null,
@@ -527,7 +534,7 @@ const FieldEditorDialog = ({
                       <Label className="text-xs">Allowed MIME Types</Label>
                       <Input
                         value={data.mimeTypes?.join(', ') || ''}
-                        onChange={(e: any) =>
+                        onChange={(e: InputChangeEvent) =>
                           setData({
                             ...data,
                             mimeTypes: e.target.value.split(',').map((t: string) => t.trim()),
@@ -547,7 +554,7 @@ const FieldEditorDialog = ({
                     <Input
                       type="number"
                       value={data.dimension ?? ''}
-                      onChange={(e: any) =>
+                      onChange={(e: InputChangeEvent) =>
                         setData({
                           ...data,
                           dimension: e.target.value ? Number(e.target.value) : null,

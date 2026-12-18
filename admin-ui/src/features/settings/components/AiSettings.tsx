@@ -10,8 +10,9 @@ import {
   Button,
   Select,
 } from '../../../components/ui/Elements';
-import { AppSettings } from '../../../types';
+import { AIProvider, AppSettings } from '../../../types';
 import { PasswordInput } from '../../../components/form/PasswordInput';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface AiSettingsProps {
   settings: AppSettings;
@@ -22,7 +23,7 @@ interface AiSettingsProps {
 export const AiSettings = ({ settings, onChange, onSave }: AiSettingsProps) => {
   const [isSaving, setIsSaving] = useState(false);
 
-  const updateAi = (key: string, value: any) => {
+  const updateAi = <K extends keyof AIProvider>(key: K, value: AIProvider[K]) => {
     onChange({ ai: { ...settings.ai, [key]: value } });
   };
 
@@ -57,7 +58,7 @@ export const AiSettings = ({ settings, onChange, onSave }: AiSettingsProps) => {
               <Label>Default Inference Provider</Label>
               <Select
                 value={settings.ai?.provider || 'gemini'}
-                onChange={(e: any) => updateAi('provider', e.target.value)}
+                onChange={(e: InputChangeEvent) => updateAi('provider', e.target.value)}
               >
                 <option value="gemini">Google Gemini</option>
                 <option value="groq">Groq (OpenAI Compatible)</option>
@@ -68,7 +69,7 @@ export const AiSettings = ({ settings, onChange, onSave }: AiSettingsProps) => {
               <Label>Master API Key</Label>
               <PasswordInput
                 value={settings.ai?.apiKey || ''}
-                onChange={(e: any) => updateAi('apiKey', e.target.value)}
+                onChange={(e: InputChangeEvent) => updateAi('apiKey', e.target.value)}
                 placeholder="Enter API Key..."
               />
             </div>

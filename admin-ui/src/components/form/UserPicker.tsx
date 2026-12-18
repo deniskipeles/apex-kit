@@ -4,6 +4,7 @@ import { User, Search, X, Loader2, ChevronDown, Check } from 'lucide-react';
 import { Button, Input } from './FormPrimitives';
 import { usersService } from '../../features/users/services/usersService';
 import { AuthUser } from '../../types';
+import type { InputChangeEvent } from '../../types/events';
 
 interface UserPickerModalProps {
   isOpen: boolean;
@@ -62,7 +63,7 @@ const UserPickerModal = ({
               placeholder="Search users by email or ID..."
               className="pl-9 bg-background"
               value={search}
-              onChange={(e: any) => setSearch(e.target.value)}
+              onChange={(e: InputChangeEvent) => setSearch(e.target.value)}
             />
           </div>
         </div>

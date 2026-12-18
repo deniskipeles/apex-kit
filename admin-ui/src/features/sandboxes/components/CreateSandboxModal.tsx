@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Dialog } from '../../../components/ui/Dialog';
-import { Button, Input, Select, Label, Textarea, Badge } from '../../../components/ui/Elements';
+import { Button, Input, Select, Label, Textarea } from '../../../components/ui/Elements';
 import { Checkbox } from '../../../components/form/Checkbox';
 import { collectionsService } from '../../collections/services/collectionsService';
 import { scriptsService } from '../../scripts/services/scriptsService';
@@ -10,6 +10,10 @@ import { useToast } from '../../../components/feedback/Toast';
 import { AI_MODELS, DEFAULT_AI_MODEL } from '../../../config/ai-models';
 import { Collection, Script, Template } from '../../../types';
 import { Database, FileCode, LayoutTemplate, Loader2, Sparkles } from 'lucide-react';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
+
+type CloneStrategy = 'none' | 'schema' | 'partial' | 'full' | 'selected';
 
 interface CreateSandboxModalProps {
   isOpen: boolean;
@@ -22,9 +26,7 @@ export const CreateSandboxModal = ({ isOpen, onClose, onSuccess }: CreateSandbox
 
   // Form State
   const [name, setName] = useState('');
-  const [strategy, setStrategy] = useState<'none' | 'schema' | 'partial' | 'full' | 'selected'>(
-    'none'
-  );
+  const [strategy, setStrategy] = useState<CloneStrategy>('none');
   const [recordLimit, setRecordLimit] = useState<number>(100);
   const [model, setModel] = useState(DEFAULT_AI_MODEL);
   const [initialPrompt, setInitialPrompt] = useState('');
@@ -81,8 +83,8 @@ export const CreateSandboxModal = ({ isOpen, onClose, onSuccess }: CreateSandbox
       toast(`Sandbox "${name}" initialized successfully`, 'success');
       onSuccess();
       handleClose();
-    } catch (err: any) {
-      toast(err.message || 'Failed to initialize sandbox', 'error');
+    } catch (err) {
+      toast(errorMessage(err) || 'Failed to initialize sandbox', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -115,7 +117,7 @@ export const CreateSandboxModal = ({ isOpen, onClose, onSuccess }: CreateSandbox
             <Label required>Sandbox Name</Label>
             <Input
               value={name}
-              onChange={(e: any) => setName(e.target.value)}
+              onChange={(e: InputChangeEvent) => setName(e.target.value)}
               placeholder="e.g. staging-v2-test"
               required
               disabled={isSubmitting}
@@ -126,7 +128,7 @@ export const CreateSandboxModal = ({ isOpen, onClose, onSuccess }: CreateSandbox
             <Label>Clone Strategy</Label>
             <Select
               value={strategy}
-              onChange={(e: any) => setStrategy(e.target.value as any)}
+              onChange={(e: InputChangeEvent) => setStrategy(e.target.value as CloneStrategy)}
               disabled={isSubmitting}
             >
               <option value="none">Empty Sandbox (None)</option>
@@ -146,7 +148,7 @@ export const CreateSandboxModal = ({ isOpen, onClose, onSuccess }: CreateSandbox
               type="number"
               min="0"
               value={recordLimit}
-              onChange={(e: any) => setRecordLimit(Number(e.target.value))}
+              onChange={(e: InputChangeEvent) => setRecordLimit(Number(e.target.value))}
               disabled={isSubmitting}
             />
             <p className="text-[10px] text-muted-foreground">
@@ -241,7 +243,7 @@ export const CreateSandboxModal = ({ isOpen, onClose, onSuccess }: CreateSandbox
               <Label>Copilot Model</Label>
               <Select
                 value={model}
-                onChange={(e: any) => setModel(e.target.value)}
+                onChange={(e: InputChangeEvent) => setModel(e.target.value)}
                 disabled={isSubmitting}
               >
                 {AI_MODELS.map((m) => (
@@ -255,7 +257,7 @@ export const CreateSandboxModal = ({ isOpen, onClose, onSuccess }: CreateSandbox
               <Label>Description / Instructions for the Sandbox</Label>
               <Textarea
                 value={initialPrompt}
-                onChange={(e: any) => setInitialPrompt(e.target.value)}
+                onChange={(e: InputChangeEvent) => setInitialPrompt(e.target.value)}
                 placeholder="e.g. Build a mini blog with post authors, comments, and a responsive frontend template..."
                 rows={2}
                 className="resize-none text-xs"

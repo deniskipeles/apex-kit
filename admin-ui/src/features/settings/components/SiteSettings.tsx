@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Globe,
   Upload,
@@ -16,13 +16,13 @@ import {
   CardContent,
   Button,
   Label,
-  Input,
 } from '../../../components/ui/Elements';
 import { apiClient } from '../../../lib/apiClient';
 import { SiteFile } from '../../../types';
 import { useToast } from '../../../components/feedback/Toast';
 import { formatFileSize } from '../../../lib/formatters';
 import { Checkbox } from '@/src/components/form/FormPrimitives';
+import { errorMessage } from '../../../lib/errors';
 
 export const SiteSettings = () => {
   const [files, setFiles] = useState<SiteFile[]>([]);
@@ -50,23 +50,23 @@ export const SiteSettings = () => {
 
   const publicUrl = getPublicUrl();
 
-  const loadFiles = async () => {
+  const loadFiles = useCallback(async () => {
     setIsLoading(true);
     try {
       const list = await apiClient.sites.list();
       list.sort((a, b) => a.path.localeCompare(b.path));
       setFiles(list);
       setSelectedPaths(new Set()); // Reset selection
-    } catch (e) {
+    } catch {
       toast('Failed to load site files', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadFiles();
-  }, []);
+  }, [loadFiles]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -82,8 +82,8 @@ export const SiteSettings = () => {
       await apiClient.sites.deploy(file);
       toast('Site deployed successfully', 'success');
       loadFiles();
-    } catch (e: any) {
-      toast(e.message || 'Deployment failed', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Deployment failed', 'error');
     } finally {
       setIsUploading(false);
       // Reset input
@@ -111,8 +111,8 @@ export const SiteSettings = () => {
       }
       toast(`Deleted ${successCount} items`, 'success');
       loadFiles();
-    } catch (e: any) {
-      toast(`Error during deletion: ${e.message}`, 'error');
+    } catch (e) {
+      toast(`Error during deletion: ${errorMessage(e)}`, 'error');
       loadFiles(); // Reload to see what remains
     }
   };

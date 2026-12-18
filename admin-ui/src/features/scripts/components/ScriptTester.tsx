@@ -5,6 +5,7 @@ import { Dialog } from '../../../components/ui/Dialog';
 import { JSONEditor } from '../../../components/form/JsonEditor';
 import { scriptsService } from '../services/scriptsService';
 import { Script } from '../../../types';
+import { errorMessage } from '../../../lib/errors';
 
 interface ScriptTesterProps {
   script: Script;
@@ -14,7 +15,7 @@ interface ScriptTesterProps {
 
 export const ScriptTester = ({ script, isOpen, onClose }: ScriptTesterProps) => {
   const [inputJson, setInputJson] = useState('{\n  "name": "Developer"\n}');
-  const [output, setOutput] = useState<any>(null);
+  const [output, setOutput] = useState<unknown>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -27,8 +28,8 @@ export const ScriptTester = ({ script, isOpen, onClose }: ScriptTesterProps) => 
       const payload = JSON.parse(inputJson);
       const result = await scriptsService.run(script.name, payload);
       setOutput(result);
-    } catch (e: any) {
-      setError(e.message || 'Execution failed');
+    } catch (e) {
+      setError(errorMessage(e) || 'Execution failed');
     } finally {
       setIsLoading(false);
     }

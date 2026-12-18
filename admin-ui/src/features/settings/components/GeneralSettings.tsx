@@ -15,6 +15,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { filesService } from '../../files/services/filesService';
 import { useToast } from '../../../components/feedback/Toast';
 import { apiClient } from '@/src/lib/apiClient';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface GeneralSettingsProps {
   settings: AppSettings;
@@ -153,7 +154,7 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
                   <Input
                     placeholder="e.g. 150px, 4rem, auto"
                     value={settings.logoWidth || ''}
-                    onChange={(e: any) => onChange({ logoWidth: e.target.value })}
+                    onChange={(e: InputChangeEvent) => onChange({ logoWidth: e.target.value })}
                   />
                 </div>
                 <div className="space-y-2">
@@ -161,7 +162,7 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
                   <Input
                     placeholder="e.g. 40px, auto"
                     value={settings.logoHeight || ''}
-                    onChange={(e: any) => onChange({ logoHeight: e.target.value })}
+                    onChange={(e: InputChangeEvent) => onChange({ logoHeight: e.target.value })}
                   />
                 </div>
               </div>
@@ -169,7 +170,7 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
                 <Label>Application Name</Label>
                 <Input
                   value={settings.appName}
-                  onChange={(e: any) => onChange({ appName: e.target.value })}
+                  onChange={(e: InputChangeEvent) => onChange({ appName: e.target.value })}
                 />
               </div>
             </div>
@@ -182,7 +183,7 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
             <Label>Application URL</Label>
             <Input
               value={settings.appUrl}
-              onChange={(e: any) => onChange({ appUrl: e.target.value })}
+              onChange={(e: InputChangeEvent) => onChange({ appUrl: e.target.value })}
             />
           </div>
           <div className="space-y-2">
@@ -190,7 +191,9 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
             <Input
               type="number"
               value={settings.logRetentionDays ? Number(settings.logRetentionDays) : 7}
-              onChange={(e: any) => onChange({ logRetentionDays: Number(e.target.value) })}
+              onChange={(e: InputChangeEvent) =>
+                onChange({ logRetentionDays: Number(e.target.value) })
+              }
             />
           </div>
           {/* Max Site Size (Root Only) */}
@@ -201,7 +204,9 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
                 <Input
                   type="number"
                   value={settings.maxSiteSizeMb || 50}
-                  onChange={(e: any) => onChange({ maxSiteSizeMb: Number(e.target.value) })}
+                  onChange={(e: InputChangeEvent) =>
+                    onChange({ maxSiteSizeMb: Number(e.target.value) })
+                  }
                 />
                 <p className="text-[10px] text-muted-foreground">
                   Global limit for 'Hosting' deployments. Enforced for all tenants.
@@ -212,7 +217,9 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
                 <Input
                   type="number"
                   value={settings.maxSandboxStorageMb || 100}
-                  onChange={(e: any) => onChange({ maxSandboxStorageMb: Number(e.target.value) })}
+                  onChange={(e: InputChangeEvent) =>
+                    onChange({ maxSandboxStorageMb: Number(e.target.value) })
+                  }
                 />
                 <p className="text-[10px] text-muted-foreground">
                   Global limit for all Sandbox sessions.
@@ -224,7 +231,9 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
                   <Input
                     type="number"
                     value={settings.maxSandboxVectors || 10000}
-                    onChange={(e: any) => onChange({ maxSandboxVectors: Number(e.target.value) })}
+                    onChange={(e: InputChangeEvent) =>
+                      onChange({ maxSandboxVectors: Number(e.target.value) })
+                    }
                   />
                 </div>
                 <div className="space-y-2">
@@ -232,7 +241,7 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
                   <Input
                     type="number"
                     value={settings.maxSandboxAiRequests || 100}
-                    onChange={(e: any) =>
+                    onChange={(e: InputChangeEvent) =>
                       onChange({ maxSandboxAiRequests: Number(e.target.value) })
                     }
                   />
@@ -247,7 +256,9 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
                   <Input
                     type="number"
                     value={settings.imageProcessingStep || 10}
-                    onChange={(e: any) => onChange({ imageProcessingStep: Number(e.target.value) })}
+                    onChange={(e: InputChangeEvent) =>
+                      onChange({ imageProcessingStep: Number(e.target.value) })
+                    }
                   />
                   <p className="text-[10px] text-muted-foreground whitespace-nowrap">
                     Rounds quality/blur to nearest step (e.g., 10).
@@ -276,12 +287,12 @@ export const GeneralSettings = ({ settings, onChange, onSave }: GeneralSettingsP
         <div className="space-y-2">
           <Label>Appearance</Label>
           <div className="grid grid-cols-3 gap-2 sm:gap-4">
-            {['light', 'dark', 'system'].map((theme) => (
+            {(['light', 'dark', 'system'] as const).map((theme) => (
               <Button
                 key={theme}
                 variant={settings.theme === theme ? 'primary' : 'outline'}
                 className="h-16 sm:h-20 flex flex-col gap-2"
-                onClick={() => handleThemeChange(theme as any)}
+                onClick={() => handleThemeChange(theme)}
               >
                 {theme === 'light' ? (
                   <Sun className="h-5 w-5" />

@@ -1,7 +1,7 @@
 // =========================== /teamspace/studios/this_studio/apex/apex-kit/admin-ui/src/features/users/pages/UsersListPage.tsx ===========================
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Edit, Trash2, Users, ShieldCheck, Search, Code, RefreshCw } from 'lucide-react';
-import { Button, Input, Badge, Card, CardContent } from '../../../components/ui/Elements';
+import { Plus, Edit, Trash2, Users, Search, Code, RefreshCw } from 'lucide-react';
+import { Button, Input, Badge } from '../../../components/ui/Elements';
 import { DataGrid } from '../../../components/data/DataGrid';
 import { Pagination } from '../../../components/data/Pagination';
 import { usersService } from '../services/usersService';
@@ -12,6 +12,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { UserFormPanel } from '../components/UserFormPanel';
 import { ApiDocsModal } from '../../records/components/ApiDocsModal';
 import { usePagination } from '../../../hooks/usePagination';
+import type { InputChangeEvent } from '../../../types/events';
 
 export const UsersListPage = () => {
   const [users, setUsers] = useState<AuthUser[]>([]);
@@ -36,7 +37,7 @@ export const UsersListPage = () => {
       const res = await usersService.list(page, perPage, search);
       setUsers(res.items);
       setTotalItems(res.total);
-    } catch (error) {
+    } catch {
       toast('Failed to fetch users', 'error');
     } finally {
       setIsLoading(false);
@@ -50,7 +51,7 @@ export const UsersListPage = () => {
       fetchUsers();
     }, 500);
     return () => clearTimeout(timer);
-  }, [search]); // Trigger when search changes
+  }, [search, fetchUsers, setPage]);
 
   // Trigger when page changes
   useEffect(() => {
@@ -68,7 +69,7 @@ export const UsersListPage = () => {
       }
       setIsFormOpen(false);
       fetchUsers();
-    } catch (error) {
+    } catch {
       toast('Failed to save user', 'error');
     }
   };
@@ -80,7 +81,7 @@ export const UsersListPage = () => {
       toast('User deleted', 'success');
       setDeletingUser(null);
       fetchUsers();
-    } catch (e) {
+    } catch {
       toast('Failed to delete user', 'error');
     }
   };
@@ -121,7 +122,7 @@ export const UsersListPage = () => {
       width: '180px',
       renderCell: (user: AuthUser) => (
         <span className="text-xs text-muted-foreground font-mono">
-          {new Date(user.lastActive).toLocaleDateString()}
+          {user.lastActive ? new Date(user.lastActive).toLocaleDateString() : '—'}
         </span>
       ),
     },
@@ -179,7 +180,7 @@ export const UsersListPage = () => {
               placeholder="Search users..."
               className="pl-9 w-full md:w-64 bg-background/50"
               value={search}
-              onChange={(e: any) => setSearch(e.target.value)}
+              onChange={(e: InputChangeEvent) => setSearch(e.target.value)}
             />
           </div>
           <Button

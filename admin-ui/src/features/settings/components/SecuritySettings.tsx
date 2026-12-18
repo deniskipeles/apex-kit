@@ -23,12 +23,13 @@ import {
   Input,
   Badge,
 } from '../../../components/ui/Elements';
-import { AppSettings } from '../../../types';
+import { AppSettings, SecurityConfig } from '../../../types';
 import { Users } from 'lucide-react';
 import { configService } from '@/src/features/settings/services/configService';
 import { useToast } from '@/src/components/feedback/Toast';
 import { apiClient } from '@/src/lib/apiClient';
 import { JSONEditor } from '../../../components/form/JsonEditor'; // <--- IMPORT JSON EDITOR
+import type { InputChangeEvent } from '../../../types/events';
 
 interface SecuritySettingsProps {
   settings: AppSettings;
@@ -41,7 +42,7 @@ const isJsonString = (str: string) => {
   try {
     const parsed = JSON.parse(str);
     return typeof parsed === 'object' && parsed !== null;
-  } catch (e) {
+  } catch {
     return false;
   }
 };
@@ -109,7 +110,9 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
         } else {
           setRoles(['admin', 'user']); // Default
         }
-      } catch (e) {}
+      } catch {
+        // Unreadable role config: fall back to the defaults above.
+      }
     };
     loadRoles();
   }, []);
@@ -137,12 +140,12 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
     try {
       await configService.set('_apexkit_auth_roles', JSON.stringify(updatedRoles), false);
       toast('Roles updated', 'success');
-    } catch (e) {
+    } catch {
       toast('Failed to save roles', 'error');
     }
   };
 
-  const updateSecurity = (key: string, value: any) => {
+  const updateSecurity = <K extends keyof SecurityConfig>(key: K, value: SecurityConfig[K]) => {
     onChange({ security: { ...settings.security, [key]: value } });
   };
 
@@ -168,7 +171,7 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
             const parsed = JSON.parse(userPolicies[key]);
             // Minify for clean DB storage
             userPolicies[key] = JSON.stringify(parsed);
-          } catch (e) {
+          } catch {
             toast(`Invalid JSON in ${key} policy`, 'error');
             return;
           }
@@ -177,7 +180,7 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
 
       await configService.set('policy_users', JSON.stringify(userPolicies), false);
       toast('User policies updated', 'success');
-    } catch (e) {
+    } catch {
       toast('Failed to save policies', 'error');
     }
   };
@@ -232,7 +235,9 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
         ) : (
           <Input
             value={value}
-            onChange={(e: any) => setUserPolicies({ ...userPolicies, [key]: e.target.value })}
+            onChange={(e: InputChangeEvent) =>
+              setUserPolicies({ ...userPolicies, [key]: e.target.value })
+            }
             className="font-mono text-xs"
             placeholder={placeholder}
           />
@@ -272,8 +277,8 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
               <Input
                 placeholder="New Role (e.g. editor)"
                 value={newRole}
-                onChange={(e: any) => setNewRole(e.target.value.toLowerCase())}
-                onKeyDown={(e: any) => e.key === 'Enter' && addRole()}
+                onChange={(e: InputChangeEvent) => setNewRole(e.target.value.toLowerCase())}
+                onKeyDown={(e) => e.key === 'Enter' && addRole()}
               />
               <Button onClick={addRole} disabled={!newRole}>
                 <Plus className="h-4 w-4" />
@@ -381,7 +386,9 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
                   type="number"
                   placeholder="e.g. 600"
                   value={settings.security.globalRateLimit || 600}
-                  onChange={(e: any) => updateSecurity('globalRateLimit', Number(e.target.value))}
+                  onChange={(e: InputChangeEvent) =>
+                    updateSecurity('globalRateLimit', Number(e.target.value))
+                  }
                 />
                 <p className="text-[10px] text-muted-foreground">
                   Requests per minute per IP on Root API.
@@ -393,7 +400,7 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
                   type="number"
                   placeholder="e.g. 120"
                   value={settings.security.tenantFreeRateLimit || 120}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     updateSecurity('tenantFreeRateLimit', Number(e.target.value))
                   }
                 />
@@ -407,7 +414,7 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
                   type="number"
                   placeholder="e.g. 3000"
                   value={settings.security.tenantProRateLimit || 3000}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     updateSecurity('tenantProRateLimit', Number(e.target.value))
                   }
                 />
@@ -427,7 +434,7 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
                   type="number"
                   placeholder="e.g. 120"
                   value={settings.security.tenantFreeRateLimit || 120}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     updateSecurity('tenantFreeRateLimit', Number(e.target.value))
                   }
                 />
@@ -482,7 +489,7 @@ export const SecuritySettings = ({ settings, onChange, onSave }: SecuritySetting
               <Label>Allowed Origins</Label>
               <Textarea
                 value={settings.security.corsOrigins}
-                onChange={(e: any) => updateSecurity('corsOrigins', e.target.value)}
+                onChange={(e: InputChangeEvent) => updateSecurity('corsOrigins', e.target.value)}
                 placeholder="https://myapp.com, http://localhost:3000"
                 className="font-mono text-xs min-h-[80px]"
               />

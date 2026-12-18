@@ -10,7 +10,6 @@ import {
   Wand2,
   Rocket,
   Check,
-  AlertTriangle,
   Database,
 } from 'lucide-react';
 import {
@@ -27,6 +26,8 @@ import { useToast } from '../../../components/feedback/Toast';
 import { apiClient } from '../../../lib/apiClient';
 import { AI_MODELS, DEFAULT_AI_MODEL } from '../../../config/ai-models';
 import { AiSession, ChatMessage } from '../../../types';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 export const AiArchitectPage = () => {
   const [activeSession, setActiveSession] = useState<AiSession | null>(null);
@@ -54,7 +55,7 @@ export const AiArchitectPage = () => {
     try {
       const active = await apiClient.ai.getSession();
       setActiveSession(active);
-    } catch (e: any) {
+    } catch {
       toast('Failed to load sandbox AI session.', 'error');
     } finally {
       setLoading(false);
@@ -89,8 +90,8 @@ export const AiArchitectPage = () => {
       if (updated.diff_summary) {
         toast('Changes drafted. Review diff and apply.', 'info');
       }
-    } catch (e: any) {
-      toast(e.message || 'Inference engine failed', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Inference engine failed', 'error');
     } finally {
       setIsThinking(false);
     }
@@ -103,7 +104,7 @@ export const AiArchitectPage = () => {
       const updated = await apiClient.ai.applySessionChanges();
       setActiveSession(updated);
       toast('Changes applied successfully to Sandbox DB.', 'success');
-    } catch (e: any) {
+    } catch {
       toast('Failed to apply schema changes', 'error');
     } finally {
       setIsApplying(false);
@@ -127,7 +128,7 @@ export const AiArchitectPage = () => {
       await apiClient.root.publishSandbox(sandboxId);
       toast('Sandbox successfully merged and published to Production!', 'success');
       window.location.href = '/_dashboard';
-    } catch (e: any) {
+    } catch {
       toast('Failed to publish project', 'error');
     } finally {
       setIsApplying(false);
@@ -202,7 +203,7 @@ export const AiArchitectPage = () => {
           <div className="w-48 hidden sm:block">
             <Select
               value={selectedModel}
-              onChange={(e: any) => setSelectedModel(e.target.value)}
+              onChange={(e: InputChangeEvent) => setSelectedModel(e.target.value)}
               className="h-8 text-xs bg-background/50 border-transparent hover:border-border transition-colors focus:ring-0 shadow-none"
             >
               {AI_MODELS.map((m) => (
@@ -297,8 +298,8 @@ export const AiArchitectPage = () => {
           <div className="relative group flex items-end gap-2 bg-background border border-input rounded-2xl p-2 shadow-sm focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all">
             <Textarea
               value={input}
-              onChange={(e: any) => setInput(e.target.value)}
-              onKeyDown={(e: any) => {
+              onChange={(e: InputChangeEvent) => setInput(e.target.value)}
+              onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   handleSendPrompt();

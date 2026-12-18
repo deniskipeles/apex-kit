@@ -31,11 +31,13 @@ import {
   Badge,
   Select,
 } from '../../../components/ui/Elements';
-import { AppSettings, CronJob } from '../../../types';
+import { AppSettings, BackupConfig, BackupFile, CronJob } from '../../../types';
 import { useToast } from '../../../components/feedback/Toast';
 import { apiClient } from '@/src/lib/apiClient';
 import { formatFileSize } from '@/src/lib/formatters';
 import { configService } from '../services/configService';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 interface BackupSettingsProps {
   settings: AppSettings;
@@ -57,7 +59,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
   const [isSaving, setIsSaving] = useState(false);
 
   // Backup Management State
-  const [backups, setBackups] = useState<any[]>([]);
+  const [backups, setBackups] = useState<BackupFile[]>([]);
   const [isLoadingBackups, setIsLoadingBackups] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<string | null>(null);
@@ -88,7 +90,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
     }
   }, []);
 
-  const updateBackup = (updates: any) => {
+  const updateBackup = (updates: Partial<BackupConfig>) => {
     onChange({ backups: { ...settings.backups, ...updates } });
   };
 
@@ -142,8 +144,8 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
       }
 
       toast('System settings saved successfully', 'success');
-    } catch (e: any) {
-      toast(e.message || 'Failed to save settings', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to save settings', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -154,7 +156,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
     try {
       const list = await apiClient.system.listBackups();
       setBackups(list);
-    } catch (e) {
+    } catch {
       setBackups([]);
     } finally {
       setIsLoadingBackups(false);
@@ -166,7 +168,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
       await apiClient.system.createBackup();
       toast('Backup job started.', 'success');
       setTimeout(loadBackups, 2000);
-    } catch (e: any) {
+    } catch {
       toast('Failed to trigger backup', 'error');
     }
   };
@@ -179,7 +181,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
       await apiClient.system.restoreFromFile(filename);
       toast('Restore successful. Reloading...', 'success');
       setTimeout(() => window.location.reload(), 3000);
-    } catch (e) {
+    } catch {
       toast('Restore failed', 'error');
       setIsRestoring(false);
       setRestoreTarget(null);
@@ -213,9 +215,9 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
       toast('Backup restored successfully. Server is restarting...', 'success');
       // Give the server a few seconds to reboot before refreshing the UI
       setTimeout(() => window.location.reload(), 4000);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      toast(err.message || 'Failed to upload/restore backup', 'error');
+      toast(errorMessage(err) || 'Failed to upload/restore backup', 'error');
       setIsUploadingRestore(false);
     } finally {
       e.target.value = ''; // Reset input
@@ -225,7 +227,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
   const handleDownload = async (filename: string) => {
     try {
       await apiClient.system.downloadBackup(filename);
-    } catch (e) {
+    } catch {
       toast('Download failed', 'error');
     }
   };
@@ -281,7 +283,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
                 <Label>Schedule (Cron)</Label>
                 <Input
                   value={settings.backups.schedule}
-                  onChange={(e: any) => updateBackup({ schedule: e.target.value })}
+                  onChange={(e: InputChangeEvent) => updateBackup({ schedule: e.target.value })}
                   className={`font-mono ${!validateCron(settings.backups.schedule) ? 'border-destructive' : ''}`}
                 />
               </div>
@@ -290,14 +292,18 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
                 <Input
                   type="number"
                   value={settings.backups.retention}
-                  onChange={(e: any) => updateBackup({ retention: Number(e.target.value) })}
+                  onChange={(e: InputChangeEvent) =>
+                    updateBackup({ retention: Number(e.target.value) })
+                  }
                 />
               </div>
               <div className="space-y-2">
                 <Label>Destination</Label>
                 <Select
                   value={settings.backups.destination}
-                  onChange={(e: any) => updateBackup({ destination: e.target.value })}
+                  onChange={(e: InputChangeEvent) =>
+                    updateBackup({ destination: e.target.value as BackupConfig['destination'] })
+                  }
                 >
                   <option value="local">Local Storage</option>
                   <option value="s3">S3 Storage</option>
@@ -562,7 +568,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
               <Input
                 placeholder="e.g. Daily Clean"
                 value={newCronName}
-                onChange={(e: any) => setNewCronName(e.target.value)}
+                onChange={(e: InputChangeEvent) => setNewCronName(e.target.value)}
                 className="h-9"
               />
             </div>
@@ -571,7 +577,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
               <Input
                 placeholder="script-name or /api/..."
                 value={newCronCmd}
-                onChange={(e: any) => setNewCronCmd(e.target.value)}
+                onChange={(e: InputChangeEvent) => setNewCronCmd(e.target.value)}
                 className="h-9 font-mono"
               />
             </div>
@@ -580,7 +586,7 @@ export const BackupSettings = ({ settings, onChange, onSave }: BackupSettingsPro
               <Input
                 placeholder="0 * * * * *"
                 value={newCronSchedule}
-                onChange={(e: any) => setNewCronSchedule(e.target.value)}
+                onChange={(e: InputChangeEvent) => setNewCronSchedule(e.target.value)}
                 className="h-9 font-mono"
               />
             </div>

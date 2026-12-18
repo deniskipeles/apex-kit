@@ -25,11 +25,15 @@ import {
 } from '../../../components/ui/Elements';
 import { Dialog } from '../../../components/ui/Dialog';
 import { collectionsService } from '../../collections/services/collectionsService';
-import { Collection, AppRecord } from '../../../types';
+import { Collection } from '../../../types';
 import { useToast } from '../../../components/feedback/Toast';
 import { apiClient } from '../../../lib/apiClient';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
-interface VectorSearchResult extends AppRecord {
+interface VectorSearchResult {
+  id: string | number;
+  data: Record<string, unknown>;
   _score?: number;
 }
 
@@ -85,16 +89,16 @@ export const VectorSearchPanel = () => {
     setResults([]);
 
     try {
-      let data;
+      let data: VectorSearchResult[];
       if (searchType === 'text') {
         data = (await apiClient.records.searchVectorWithText(selectedColId, query, { limit: 10 }))
           .items;
       } else {
         data = await apiClient.records.searchImageVectorWithImage(selectedColId, imageBase64, 10);
       }
-      setResults(data as any);
-    } catch (err: any) {
-      toast(err.message, 'error');
+      setResults(data);
+    } catch (err) {
+      toast(errorMessage(err), 'error');
     } finally {
       setIsSearching(false);
     }
@@ -110,7 +114,7 @@ export const VectorSearchPanel = () => {
       } else {
         throw new Error('Failed to start job');
       }
-    } catch (e) {
+    } catch {
       toast('Re-vectorization failed', 'error');
     } finally {
       setIsReindexing(false);
@@ -126,7 +130,7 @@ export const VectorSearchPanel = () => {
       if (stats.vector_models && stats.vector_models.length > 0) {
         setModelToFlush(stats.vector_models[0].model);
       }
-    } catch (err) {
+    } catch {
       toast('Failed to load vector models', 'error');
     }
   };
@@ -138,8 +142,8 @@ export const VectorSearchPanel = () => {
       const res = await apiClient.flushVectors(modelToFlush);
       toast(`Flushed ${res.deleted || 0} vectors for model ${modelToFlush}`, 'success');
       setIsFlushModalOpen(false);
-    } catch (e: any) {
-      toast(e.message || 'Failed to flush vectors', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to flush vectors', 'error');
     } finally {
       setIsFlushing(false);
     }
@@ -165,7 +169,7 @@ export const VectorSearchPanel = () => {
                 ) : (
                   <Select
                     value={selectedColId}
-                    onChange={(e: any) => setSelectedColId(e.target.value)}
+                    onChange={(e: InputChangeEvent) => setSelectedColId(e.target.value)}
                   >
                     {collections.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -218,9 +222,9 @@ export const VectorSearchPanel = () => {
                       <Input
                         placeholder="e.g. 'Similar to retro sci-fi movies'..."
                         value={query}
-                        onChange={(e: any) => setQuery(e.target.value)}
+                        onChange={(e: InputChangeEvent) => setQuery(e.target.value)}
                         className="pr-10"
-                        onKeyDown={(e: any) => e.key === 'Enter' && handleSearch()}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                       />
                       <Search className="absolute right-3 top-2.5 h-4 w-4 text-muted-foreground" />
                     </div>
@@ -339,7 +343,7 @@ export const VectorSearchPanel = () => {
                     record.data[k].match(/\.(jpg|jpeg|png|webp|gif)$/i)
                 );
                 const imageUrl = imageFieldKey
-                  ? apiClient.files.getFileUrl(record.data[imageFieldKey])
+                  ? apiClient.files.getFileUrl(String(record.data[imageFieldKey]))
                   : null;
 
                 return (
@@ -364,10 +368,12 @@ export const VectorSearchPanel = () => {
                             #{record.id}
                           </span>
                           <span className="font-medium truncate max-w-[200px]">
-                            {record.data.title ||
-                              record.data.name ||
-                              record.data.email ||
-                              'Untitled Record'}
+                            {String(
+                              record.data.title ??
+                                record.data.name ??
+                                record.data.email ??
+                                'Untitled Record'
+                            )}
                           </span>
                         </div>
                         <Badge
@@ -384,7 +390,7 @@ export const VectorSearchPanel = () => {
                             ([k, v]) =>
                               typeof v === 'string' && v.length > 20 && k !== imageFieldKey
                           )
-                          .map(([k, v]) => v)
+                          .map(([, v]) => v)
                           .join(' ... ') || JSON.stringify(record.data)}
                       </div>
 
@@ -422,7 +428,7 @@ export const VectorSearchPanel = () => {
             ) : (
               <Select
                 value={modelToFlush}
-                onChange={(e: any) => setModelToFlush(e.target.value)}
+                onChange={(e: InputChangeEvent) => setModelToFlush(e.target.value)}
                 disabled={isFlushing}
               >
                 {vectorModels.map((vm) => (

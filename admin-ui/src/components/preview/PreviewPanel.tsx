@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Edit, Trash2 } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Button } from '../form/FormPrimitives';
 
 interface PreviewPanelProps {

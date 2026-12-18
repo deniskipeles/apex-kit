@@ -5,7 +5,10 @@ export interface ValidationError {
   message: string;
 }
 
-export const validateRecord = (data: any, schema: SchemaField[]): ValidationError[] => {
+export const validateRecord = (
+  data: Record<string, unknown>,
+  schema: SchemaField[]
+): ValidationError[] => {
   const errors: ValidationError[] = [];
 
   schema.forEach((field) => {
@@ -37,7 +40,7 @@ export const validateRecord = (data: any, schema: SchemaField[]): ValidationErro
         }
         break;
 
-      case 'number':
+      case 'number': {
         const num = Number(value);
         if (isNaN(num)) {
           errors.push({ field: field.name, message: 'Must be a number' });
@@ -50,6 +53,7 @@ export const validateRecord = (data: any, schema: SchemaField[]): ValidationErro
           }
         }
         break;
+      }
 
       case 'json':
         if (typeof value === 'string') {
@@ -61,8 +65,8 @@ export const validateRecord = (data: any, schema: SchemaField[]): ValidationErro
         }
         break;
 
-      case 'vector':
-        let vec: any[];
+      case 'vector': {
+        let vec: unknown[];
         if (Array.isArray(value)) vec = value;
         else if (typeof value === 'string') {
           try {
@@ -90,9 +94,10 @@ export const validateRecord = (data: any, schema: SchemaField[]): ValidationErro
           }
         }
         break;
+      }
 
       case 'string':
-      case 'text':
+      case 'text': {
         const strLen = String(value).length;
         if (field.minLength && strLen < field.minLength) {
           errors.push({ field: field.name, message: `Too short. Min ${field.minLength} chars.` });
@@ -109,11 +114,12 @@ export const validateRecord = (data: any, schema: SchemaField[]): ValidationErro
                 message: 'Format does not match required pattern.',
               });
             }
-          } catch (e) {
+          } catch {
             /* Ignore invalid regex in definition */
           }
         }
         break;
+      }
     }
   });
 

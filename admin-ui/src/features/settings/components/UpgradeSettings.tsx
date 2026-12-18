@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ArrowUpCircle,
   RotateCcw,
@@ -6,13 +6,9 @@ import {
   Upload,
   Link as LinkIcon,
   RefreshCw,
-  ShieldCheck,
-  AlertTriangle,
   Trash2,
   Cpu,
-  CheckCircle2,
   HardDriveDownload,
-  Info,
 } from 'lucide-react';
 import {
   Card,
@@ -30,6 +26,8 @@ import { useToast } from '../../../components/feedback/Toast';
 import { formatFileSize } from '../../../lib/formatters';
 import { apiClient } from '@/src/lib/apiClient';
 import { AppVersions, RollbackItem } from '../../../types';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 export const UpgradeSettings = () => {
   const [versions, setVersions] = useState<AppVersions | null>(null);
@@ -56,7 +54,19 @@ export const UpgradeSettings = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  const loadInitialData = async () => {
+  const loadRollbacks = useCallback(async () => {
+    setIsLoadingRollbacks(true);
+    try {
+      const list = await apiClient.root.listRollbacks();
+      setRollbacks(list);
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to list rollback binaries', 'error');
+    } finally {
+      setIsLoadingRollbacks(false);
+    }
+  }, [toast]);
+
+  const loadInitialData = useCallback(async () => {
     try {
       const ver = await apiClient.getVersions();
       setVersions(ver);
@@ -64,23 +74,11 @@ export const UpgradeSettings = () => {
       // Ignore
     }
     loadRollbacks();
-  };
-
-  const loadRollbacks = async () => {
-    setIsLoadingRollbacks(true);
-    try {
-      const list = await apiClient.root.listRollbacks();
-      setRollbacks(list);
-    } catch (e: any) {
-      toast(e.message || 'Failed to list rollback binaries', 'error');
-    } finally {
-      setIsLoadingRollbacks(false);
-    }
-  };
+  }, [loadRollbacks]);
 
   useEffect(() => {
     loadInitialData();
-  }, []);
+  }, [loadInitialData]);
 
   // Handover Polling Loop
   useEffect(() => {
@@ -136,8 +134,8 @@ export const UpgradeSettings = () => {
       setRemoteUrl('');
       setSha256Input('');
       if (fileInputRef.current) fileInputRef.current.value = '';
-    } catch (e: any) {
-      toast(e.message || 'Upgrade failed', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Upgrade failed', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -156,8 +154,8 @@ export const UpgradeSettings = () => {
       setHandoverMessage(`Rolling back to previous executable '${target.name}'...`);
       setIsHandoverActive(true);
       setPollAttempt(0);
-    } catch (e: any) {
-      toast(e.message || 'Rollback failed', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Rollback failed', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -172,8 +170,8 @@ export const UpgradeSettings = () => {
       await apiClient.root.deleteRollback(target.name);
       toast(`Deleted rollback '${target.name}'`, 'success');
       loadRollbacks();
-    } catch (e: any) {
-      toast(e.message || 'Failed to delete rollback', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to delete rollback', 'error');
     }
   };
 
@@ -302,7 +300,7 @@ export const UpgradeSettings = () => {
               <Input
                 placeholder="https://github.com/org/repo/releases/download/v1.1.0/apexkit-linux-x86_64.tar.gz"
                 value={remoteUrl}
-                onChange={(e: any) => setRemoteUrl(e.target.value)}
+                onChange={(e: InputChangeEvent) => setRemoteUrl(e.target.value)}
                 disabled={isSubmitting}
                 className="font-mono text-xs"
               />
@@ -318,7 +316,7 @@ export const UpgradeSettings = () => {
             <Input
               placeholder="e.g. e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
               value={sha256Input}
-              onChange={(e: any) => setSha256Input(e.target.value)}
+              onChange={(e: InputChangeEvent) => setSha256Input(e.target.value)}
               disabled={isSubmitting}
               className="font-mono text-xs"
             />

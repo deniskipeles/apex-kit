@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Sparkles, Info, BrainCircuit, Globe, RefreshCw, Layers } from 'lucide-react';
+import { Save, Sparkles, Info, BrainCircuit, Globe, RefreshCw } from 'lucide-react';
 import { Button, Input, Label, Select, Switch } from '../../../components/ui/Elements';
 import { Dialog } from '../../../components/ui/Dialog';
-import { AiAction } from '../../../types';
+import { AiAction, AiActionConfig } from '../../../types';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface AiActionEditorProps {
   isOpen: boolean;
@@ -88,7 +89,7 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
     }
   }, [initialData, isOpen]);
 
-  const updateConfig = (key: string, value: any) => {
+  const updateConfig = <K extends keyof AiActionConfig>(key: K, value: AiActionConfig[K]) => {
     setFormData((prev) => ({
       ...prev,
       config: {
@@ -151,7 +152,7 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
             <Label required>Action Name</Label>
             <Input
               value={formData.name}
-              onChange={(e: any) => handleNameChange(e.target.value)}
+              onChange={(e: InputChangeEvent) => handleNameChange(e.target.value)}
               placeholder="e.g. Code Reviewer"
               autoFocus
             />
@@ -160,7 +161,7 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
             <Label required>Slug (API Endpoint)</Label>
             <Input
               value={formData.slug}
-              onChange={(e: any) => setFormData({ ...formData, slug: e.target.value })}
+              onChange={(e: InputChangeEvent) => setFormData({ ...formData, slug: e.target.value })}
               className="font-mono"
               disabled={!!initialData}
             />
@@ -172,7 +173,7 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
             <Label required>Inference Provider</Label>
             <Select
               value={currentProvider}
-              onChange={(e: any) => handleProviderChange(e.target.value)}
+              onChange={(e: InputChangeEvent) => handleProviderChange(e.target.value)}
             >
               {PROVIDER_GROUPS.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -186,7 +187,9 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
             <Label required>AI Model</Label>
             <Select
               value={formData.model}
-              onChange={(e: any) => setFormData({ ...formData, model: e.target.value })}
+              onChange={(e: InputChangeEvent) =>
+                setFormData({ ...formData, model: e.target.value })
+              }
             >
               {availableModels.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -206,7 +209,7 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
               </span>
               <Switch
                 checked={formData.config?.grounding || false}
-                onCheckedChange={(c: any) => updateConfig('grounding', c)}
+                onCheckedChange={(c) => updateConfig('grounding', c)}
               />
             </div>
           )}
@@ -216,7 +219,7 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
             </span>
             <Switch
               checked={formData.config?.streaming || false}
-              onCheckedChange={(c: any) => updateConfig('streaming', c)}
+              onCheckedChange={(c) => updateConfig('streaming', c)}
             />
           </div>
           <div className="flex items-center justify-between p-2 bg-background rounded border border-border/50">
@@ -225,7 +228,7 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
             </span>
             <Switch
               checked={formData.config?.url_context || false}
-              onCheckedChange={(c: any) => updateConfig('url_context', c)}
+              onCheckedChange={(c) => updateConfig('url_context', c)}
             />
           </div>
         </div>
@@ -234,7 +237,9 @@ export const AiActionEditor = ({ isOpen, onClose, onSave, initialData }: AiActio
           <Label>System Instructions (Behavior Persona)</Label>
           <Input
             value={formData.system_prompt || ''}
-            onChange={(e: any) => setFormData({ ...formData, system_prompt: e.target.value })}
+            onChange={(e: InputChangeEvent) =>
+              setFormData({ ...formData, system_prompt: e.target.value })
+            }
             placeholder="You are an expert compiler engineer..."
           />
         </div>

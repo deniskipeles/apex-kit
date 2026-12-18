@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Plus,
   Database,
   User,
-  Edit,
   Trash2,
   Fingerprint,
   BrainCircuit,
@@ -34,6 +33,8 @@ import { useCollectionsStore } from '../../../store/useCollectionsStore';
 import { ConfirmDialog } from '../../../components/feedback/ConfirmDialog';
 import { useToast } from '../../../components/feedback/Toast';
 import { apiClient } from '@/src/lib/apiClient';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 interface CollectionsListPageProps {
   onCreate: () => void;
@@ -57,18 +58,18 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
   const { setActiveCollection } = useCollectionsStore();
   const { toast } = useToast();
 
-  useEffect(() => {
-    fetchCollections();
-  }, []);
-
-  const fetchCollections = () => {
+  const fetchCollections = useCallback(() => {
     setLoading(true);
     collectionsService
       .list()
       .then(setCollections)
       .catch(() => toast('Failed to load collections', 'error'))
       .finally(() => setLoading(false));
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    fetchCollections();
+  }, [fetchCollections]);
 
   const handleEdit = (col: Collection) => {
     setActiveCollection(col);
@@ -81,7 +82,7 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
       await collectionsService.delete(collectionToDelete.id);
       setCollections((prev) => prev.filter((c) => c.id !== collectionToDelete.id));
       toast(`Collection "${collectionToDelete.name}" deleted`, 'success');
-    } catch (e) {
+    } catch {
       toast('Failed to delete collection', 'error');
     } finally {
       setCollectionToDelete(null);
@@ -100,7 +101,7 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
         }
       }
       toast(`Triggered re-indexing for ${count} collections`, 'success');
-    } catch (e) {
+    } catch {
       toast('Bulk re-indexing encountered errors', 'error');
     } finally {
       setIsReindexing(false);
@@ -119,7 +120,7 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
         }
       }
       toast(`Vectorization jobs started for ${count} collections`, 'success');
-    } catch (e) {
+    } catch {
       toast('Bulk vectorization failed', 'error');
     } finally {
       setIsRevectorizing(false);
@@ -135,9 +136,9 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
     try {
       await apiClient.collections.exportSchema();
       toast('Schema downloaded successfully', 'success');
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
-      toast(e.message || 'Failed to export schema', 'error');
+      toast(errorMessage(e) || 'Failed to export schema', 'error');
     } finally {
       setIsExporting(false);
     }
@@ -147,7 +148,10 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
     e.preventDefault();
     const form = e.target as HTMLFormElement;
     const file = (form.elements.namedItem('file') as HTMLInputElement).files?.[0];
-    const strategy = (form.elements.namedItem('strategy') as HTMLSelectElement).value as any;
+    const strategy = (form.elements.namedItem('strategy') as HTMLSelectElement).value as
+      | 'skip'
+      | 'overwrite'
+      | 'error';
 
     if (!file) return;
 
@@ -164,8 +168,8 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
       }
       setIsImportModalOpen(false);
       fetchCollections(); // Refresh list
-    } catch (e: any) {
-      toast(e.message, 'error');
+    } catch (e) {
+      toast(errorMessage(e), 'error');
     } finally {
       setIsImporting(false);
     }
@@ -191,7 +195,7 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
               placeholder="Search collections..."
               className="pl-9 w-full sm:w-64 bg-background/50"
               value={search}
-              onChange={(e: any) => setSearch(e.target.value)}
+              onChange={(e: InputChangeEvent) => setSearch(e.target.value)}
             />
           </div>
           <div className="flex gap-2">
@@ -309,7 +313,7 @@ export const CollectionsListPage = ({ onCreate, onEdit }: CollectionsListPagePro
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={(e: any) => {
+                        onClick={(e) => {
                           e.stopPropagation();
                           setCollectionToDelete(col);
                         }}

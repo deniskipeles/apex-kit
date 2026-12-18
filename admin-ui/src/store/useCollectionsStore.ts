@@ -15,7 +15,7 @@ interface CollectionsState {
   setActiveCollection: (col: Collection | null) => void;
 }
 
-export const useCollectionsStore = create<CollectionsState>((set, get) => ({
+export const useCollectionsStore = create<CollectionsState>((set) => ({
   collections: [],
   isLoading: false,
   error: null,

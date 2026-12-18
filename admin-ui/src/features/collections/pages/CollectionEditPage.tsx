@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { useCollectionsStore } from '../../../store/useCollectionsStore';
+import type { Collection } from '../../../types';
 import { Loader2 } from 'lucide-react';
 
 // Dynamic Import
@@ -15,7 +16,7 @@ interface CollectionEditPageProps {
 export const CollectionEditPage = ({ onCancel, onSuccess }: CollectionEditPageProps) => {
   const { activeCollection, updateCollection } = useCollectionsStore();
 
-  const handleSave = async (data: any) => {
+  const handleSave = async (data: Partial<Collection>) => {
     if (activeCollection) {
       await updateCollection(activeCollection.id, data);
       onSuccess();

@@ -6,6 +6,7 @@ import { recordsService } from '../../features/records/services/recordsService';
 import { collectionsService } from '../../features/collections/services/collectionsService';
 import { AppRecord, Collection } from '../../types';
 import { RecordUpsertPanel } from '../../features/records/components/RecordUpsertPanel';
+import type { InputChangeEvent } from '../../types/events';
 
 // Helper to intelligently resolve a descriptive label from a record's properties
 const getRecordLabel = (rec: AppRecord): string => {
@@ -117,7 +118,7 @@ const ForeignListModal = ({
       JSON.stringify(r).toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleCreate = async (data: any) => {
+  const handleCreate = async (data: Record<string, unknown>) => {
     if (!targetCollection) return;
     const newRec = await recordsService.create(targetCollection.id, data);
     onSelect(newRec.id);
@@ -159,7 +160,7 @@ const ForeignListModal = ({
               placeholder="Search records..."
               className="pl-9 bg-background"
               value={search}
-              onChange={(e: any) => setSearch(e.target.value)}
+              onChange={(e: InputChangeEvent) => setSearch(e.target.value)}
             />
           </div>
         </div>

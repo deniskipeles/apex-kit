@@ -7,6 +7,7 @@ import { AiCodeAssistant } from '../../ai/components/AiCodeAssistant';
 import { collectionsService } from '../../collections/services/collectionsService';
 import { CodeEditor } from '../../../components/form/CodeEditor';
 import { apiClient } from '@/src/lib/apiClient';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface ScriptEditorProps {
   isOpen: boolean;
@@ -432,7 +433,7 @@ const TRIGGER_DOCS: Record<string, TriggerDoc> = {
 };
 
 export const ScriptEditor = ({ isOpen, onClose, onSave, initialData }: ScriptEditorProps) => {
-  const [formData, setFormData] = useState<Partial<Script & { visibility: string }>>({
+  const [formData, setFormData] = useState<Partial<Script>>({
     name: '',
     trigger_type: 'manual',
     target_collection: '',
@@ -443,7 +444,7 @@ export const ScriptEditor = ({ isOpen, onClose, onSave, initialData }: ScriptEdi
   const [collections, setCollections] = useState<Collection[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isRoot, setIsRoot] = useState(false);
-  const isShared = (initialData as any)?.isShared;
+  const isShared = Boolean(initialData?.isShared);
 
   // State for trigger documentation modal
   const [isDocsOpen, setIsDocsOpen] = useState(false);
@@ -459,7 +460,7 @@ export const ScriptEditor = ({ isOpen, onClose, onSave, initialData }: ScriptEdi
       setFormData({
         ...initialData,
         target_collection: initialData.target_collection || '',
-        visibility: (initialData as any).visibility || 'private',
+        visibility: initialData.visibility || 'private',
       });
     } else {
       setFormData({
@@ -482,7 +483,7 @@ export const ScriptEditor = ({ isOpen, onClose, onSave, initialData }: ScriptEdi
           ? formData.target_collection
           : null,
       };
-      await onSave(cleanData as any);
+      await onSave(cleanData);
       onClose();
     } finally {
       setIsSaving(false);
@@ -535,7 +536,9 @@ export const ScriptEditor = ({ isOpen, onClose, onSave, initialData }: ScriptEdi
               <Label required>Script Name / ID</Label>
               <Input
                 value={formData.name}
-                onChange={(e: any) => setFormData({ ...formData, name: e.target.value })}
+                onChange={(e: InputChangeEvent) =>
+                  setFormData({ ...formData, name: e.target.value })
+                }
                 placeholder="e.g. process-payment"
                 className="font-mono text-sm"
                 disabled={!!initialData}
@@ -562,18 +565,20 @@ export const ScriptEditor = ({ isOpen, onClose, onSave, initialData }: ScriptEdi
               </div>
               <Select
                 value={formData.trigger_type}
-                onChange={(e: any) => handleTriggerChange(e.target.value)}
+                onChange={(e: InputChangeEvent) => handleTriggerChange(e.target.value)}
               >
-                {TRIGGER_TYPES.reduce((acc: any[], t) => {
+                {TRIGGER_TYPES.reduce<
+                  { label: string; options: { value: string; label: string; group: string }[] }[]
+                >((acc, t) => {
                   const group = t.group;
                   if (!acc.find((g) => g.label === group)) {
                     acc.push({ label: group, options: [] });
                   }
-                  acc.find((g) => g.label === group).options.push(t);
+                  acc.find((g) => g.label === group)!.options.push(t);
                   return acc;
-                }, []).map((group: any) => (
+                }, []).map((group) => (
                   <optgroup key={group.label} label={group.label}>
-                    {group.options.map((t: any) => (
+                    {group.options.map((t) => (
                       <option key={t.value} value={t.value}>
                         {t.label}
                       </option>
@@ -595,7 +600,12 @@ export const ScriptEditor = ({ isOpen, onClose, onSave, initialData }: ScriptEdi
               </Label>
               <Select
                 value={formData.visibility || 'private'}
-                onChange={(e: any) => setFormData({ ...formData, visibility: e.target.value })}
+                onChange={(e: InputChangeEvent) =>
+                  setFormData({
+                    ...formData,
+                    visibility: e.target.value as Script['visibility'],
+                  })
+                }
                 disabled={!isRoot}
               >
                 <option value="private">Private (Current Scope Only)</option>
@@ -616,7 +626,7 @@ export const ScriptEditor = ({ isOpen, onClose, onSave, initialData }: ScriptEdi
                 </Label>
                 <Select
                   value={formData.target_collection || ''}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     setFormData({ ...formData, target_collection: e.target.value || '' })
                   }
                 >

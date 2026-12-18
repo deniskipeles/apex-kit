@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Key, Plus, Copy, Trash2, Check, Loader2, Edit2, ShieldAlert } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Key, Plus, Copy, Trash2, Check, Loader2, Edit2 } from 'lucide-react';
 import {
   Card,
   CardHeader,
@@ -13,18 +13,15 @@ import {
   Switch,
 } from '@/src/components/ui/Elements';
 import { Dialog } from '@/src/components/ui/Dialog';
-import { AppSettings } from '@/src/types';
+import { ApiKey } from '@/src/types';
 import { apiClient } from '@/src/lib/apiClient';
 import { useToast } from '@/src/components/feedback/Toast';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
-interface TokenSettingsProps {
-  settings: AppSettings;
-  onChange: (settings: Partial<AppSettings>) => void;
-}
-
-export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
+export const TokenSettings = () => {
   const { toast } = useToast();
-  const [tokens, setTokens] = useState<any[]>([]);
+  const [tokens, setTokens] = useState<ApiKey[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRootScope, setIsRootScope] = useState(false);
 
@@ -41,25 +38,28 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
   const [createdKey, setCreatedKey] = useState<string | null>(null);
 
   // Edit State
-  const [editingToken, setEditingToken] = useState<any | null>(null);
+  const [editingToken, setEditingToken] = useState<ApiKey | null>(null);
 
   // Load Keys
   useEffect(() => {
     setIsRootScope(apiClient.getScope().type === 'root');
-    loadKeys();
   }, []);
 
-  const loadKeys = async () => {
+  const loadKeys = useCallback(async () => {
     setIsLoading(true);
     try {
       const list = await apiClient.keys.list();
       setTokens(list);
-    } catch (e) {
+    } catch {
       toast('Failed to load API keys', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    loadKeys();
+  }, [loadKeys]);
 
   const handleCreate = async () => {
     if (!newTokenName) return;
@@ -82,8 +82,8 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
       setCreatedKey(res.key);
       toast('API Key generated', 'success');
       loadKeys();
-    } catch (e: any) {
-      toast(e.message || 'Failed to create key', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to create key', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -96,7 +96,7 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
       await apiClient.keys.delete(id);
       setTokens((prev) => prev.filter((t) => t.id !== id));
       toast('Key revoked', 'success');
-    } catch (e) {
+    } catch {
       toast('Failed to delete key', 'error');
     }
   };
@@ -118,14 +118,14 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
       toast('Key updated', 'success');
       loadKeys();
       handleCloseModal();
-    } catch (e) {
+    } catch {
       toast('Failed to update key', 'error');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const openEditModal = (token: any) => {
+  const openEditModal = (token: ApiKey) => {
     setEditingToken(token);
     setNewTokenName(token.name);
     setNewRoles((token.roles || []).join(', '));
@@ -271,7 +271,7 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
               <Input
                 placeholder="e.g. CI/CD Pipeline, iOS App"
                 value={newTokenName}
-                onChange={(e: any) => setNewTokenName(e.target.value)}
+                onChange={(e: InputChangeEvent) => setNewTokenName(e.target.value)}
                 autoFocus
               />
             </div>
@@ -279,7 +279,10 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
             {!editingToken && isRootScope && (
               <div className="space-y-2">
                 <Label>Environment Tier</Label>
-                <Select value={newEnvType} onChange={(e: any) => setNewEnvType(e.target.value)}>
+                <Select
+                  value={newEnvType}
+                  onChange={(e: InputChangeEvent) => setNewEnvType(e.target.value)}
+                >
                   <option value="sys">Root System Key (Full Access)</option>
                   <option value="tnnt">Tenant Admin Key (Cross-Boundary)</option>
                 </Select>
@@ -289,7 +292,10 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
             {!editingToken && !isRootScope && (
               <div className="space-y-2">
                 <Label>Key Type</Label>
-                <Select value={newEnvType} onChange={(e: any) => setNewEnvType(e.target.value)}>
+                <Select
+                  value={newEnvType}
+                  onChange={(e: InputChangeEvent) => setNewEnvType(e.target.value)}
+                >
                   <option value="sk">Server-Side Secret Key</option>
                   <option value="pk">Client-Side Public Key</option>
                 </Select>
@@ -300,7 +306,7 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
               <Input
                 placeholder="Target Tenant ID"
                 value={newTargetTenant}
-                onChange={(e: any) => setNewTargetTenant(e.target.value)}
+                onChange={(e: InputChangeEvent) => setNewTargetTenant(e.target.value)}
               />
             )}
 
@@ -309,7 +315,7 @@ export const TokenSettings = ({ settings, onChange }: TokenSettingsProps) => {
               <Input
                 placeholder="admin, custom_role"
                 value={newRoles}
-                onChange={(e: any) => setNewRoles(e.target.value)}
+                onChange={(e: InputChangeEvent) => setNewRoles(e.target.value)}
               />
             </div>
 

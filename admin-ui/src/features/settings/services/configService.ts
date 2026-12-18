@@ -1,16 +1,13 @@
 import { apiClient } from '@/src/lib/apiClient';
 
-export interface ConfigItem {
-  key: string;
-  value?: string;
-  encrypted: boolean;
-  updated_at: string;
-}
+import type { ConfigItem } from '../../../types';
+
+export type { ConfigItem };
 
 export const configService = {
   list: async (): Promise<ConfigItem[]> => {
     const res = await apiClient.configs.list();
-    return res.map((item: any) => ({
+    return res.map((item) => ({
       key: item.key,
       value: item.value,
       encrypted: item.encrypted,

@@ -5,6 +5,7 @@ import { LoginPage } from '../../features/auth/pages/LoginPage';
 import { Sidebar } from '../../features/navigation/Sidebar';
 import { Topbar } from '../../features/navigation/Topbar';
 import { Breadcrumb } from '../../components/navigation/Breadcrumb';
+import type { BreadcrumbItem } from '../../components/navigation/Breadcrumb';
 import { Router } from '../routes';
 import { SandboxAiToolbar } from '../../features/ai/components/SandboxAiToolbar';
 import { getSubdomainTenant } from '@/src/lib/subdomain';
@@ -108,7 +109,7 @@ export const MainLayout = () => {
   }, [checkAuth]);
 
   // 3. Dynamic Breadcrumbs (Scoped accurately per context)
-  const breadcrumbItems = useMemo(() => {
+  const breadcrumbItems = useMemo<BreadcrumbItem[]>(() => {
     const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 
     if (currentView.startsWith('sandbox__')) {
@@ -164,7 +165,7 @@ export const MainLayout = () => {
         <Topbar />
         <main className="flex-1 overflow-y-auto bg-secondary/20 relative">
           <div className="px-6 py-4 sticky top-0 z-20 bg-background/50 backdrop-blur-sm border-b border-border/50">
-            <Breadcrumb items={breadcrumbItems as any} onNavigate={setCurrentView} />
+            <Breadcrumb items={breadcrumbItems} onNavigate={setCurrentView} />
           </div>
           <div className="px-6 py-6">
             <Router view={currentView} onChangeView={setCurrentView} />

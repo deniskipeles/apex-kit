@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Play, BoxIcon, RefreshCw, Calendar, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, Play, BoxIcon, RefreshCw, Calendar } from 'lucide-react';
 import { Button, Badge } from '../../../components/ui/Elements';
 import { DataGrid } from '../../../components/data/DataGrid';
 import { CreateSandboxModal } from '../components/CreateSandboxModal';
@@ -8,6 +8,7 @@ import { architectService } from '../../ai/services/architectService';
 import { apiClient } from '../../../lib/apiClient';
 import { useToast } from '../../../components/feedback/Toast';
 import { SandboxMetadata } from '../../../types';
+import { errorMessage } from '../../../lib/errors';
 
 interface SandboxesListPageProps {
   onNavigate: (view: string) => void;
@@ -30,7 +31,7 @@ export const SandboxesListPage = ({ onNavigate }: SandboxesListPageProps) => {
     try {
       const list = await architectService.listSessions();
       setSandboxes(list);
-    } catch (e) {
+    } catch {
       toast('Failed to load active sandboxes', 'error');
     } finally {
       setIsLoading(false);
@@ -58,8 +59,8 @@ export const SandboxesListPage = ({ onNavigate }: SandboxesListPageProps) => {
       );
       setSandboxToDelete(null);
       fetchSandboxes();
-    } catch (e: any) {
-      toast(e.message || 'Failed to delete sandbox', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to delete sandbox', 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -121,7 +122,7 @@ export const SandboxesListPage = ({ onNavigate }: SandboxesListPageProps) => {
             size="icon"
             variant="ghost"
             className="h-8 w-8 text-emerald-500 hover:bg-emerald-500/10"
-            onClick={(e: any) => {
+            onClick={(e) => {
               e.stopPropagation();
               handleLaunch(s.id);
             }}
@@ -133,7 +134,7 @@ export const SandboxesListPage = ({ onNavigate }: SandboxesListPageProps) => {
             size="icon"
             variant="ghost"
             className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-            onClick={(e: any) => {
+            onClick={(e) => {
               e.stopPropagation();
               setSandboxToDelete(s);
             }}

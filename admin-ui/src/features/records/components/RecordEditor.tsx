@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, Save } from 'lucide-react';
-import { Button, Label, Badge } from '../../../components/ui/Elements';
+import { Button, Badge } from '../../../components/ui/Elements';
 import { TextInput } from '../../../components/form/TextInput';
 import { Checkbox } from '../../../components/form/Checkbox';
 import { Select } from '../../../components/form/Select';
@@ -18,11 +18,12 @@ import {
   markdownHelper,
   turndownHelper,
 } from '@/src/components/texteditor/components/GeminiEditor';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface RecordEditorProps {
   collection: Collection;
   record?: AppRecord;
-  onSave: (data: any) => Promise<void>;
+  onSave: (data: Record<string, unknown>) => Promise<void>;
   onCancel: () => void;
   depth?: number;
 }
@@ -34,7 +35,7 @@ export const RecordEditor = ({
   onCancel,
   depth = 0,
 }: RecordEditorProps) => {
-  const [formData, setFormData] = useState<any>({});
+  const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<ValidationError[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
@@ -44,7 +45,7 @@ export const RecordEditor = ({
       collection.schema.forEach((f) => {
         if (f.type === 'text') {
           try {
-            record[f.name] = markdownHelper(record[f.name]);
+            record[f.name] = markdownHelper(String(record[f.name] ?? ''));
           } catch (error) {
             console.log(error);
           }
@@ -52,7 +53,7 @@ export const RecordEditor = ({
       });
       setFormData({ ...record });
     } else {
-      const defaults: any = {};
+      const defaults: Record<string, unknown> = {};
       collection.schema.forEach((f) => {
         if (f.type === 'bool') defaults[f.name] = f.default ?? false;
         else if (f.type === 'json') defaults[f.name] = f.default ?? '{}';
@@ -70,7 +71,7 @@ export const RecordEditor = ({
     reader.onloadend = () => {
       const result = reader.result as string;
       const base64 = result.split(',')[1];
-      setFormData((prev: any) => ({ ...prev, [fieldName]: base64 }));
+      setFormData((prev) => ({ ...prev, [fieldName]: base64 }));
     };
     reader.readAsDataURL(file);
   };
@@ -83,7 +84,7 @@ export const RecordEditor = ({
 
     try {
       const uploadedFile = await filesService.upload(file);
-      setFormData((prev: any) => ({ ...prev, [fieldName]: uploadedFile.name }));
+      setFormData((prev) => ({ ...prev, [fieldName]: uploadedFile.name }));
       setErrors((prev) => prev.filter((e) => e.field !== fieldName));
       toast('File uploaded successfully', 'success');
     } catch (e) {
@@ -97,21 +98,18 @@ export const RecordEditor = ({
     const processedData = { ...formData };
 
     collection.schema.forEach((field) => {
-      if (field.type === 'json' && typeof processedData[field.name] === 'string') {
+      const raw = processedData[field.name];
+      if (field.type === 'json' && typeof raw === 'string') {
         try {
-          processedData[field.name] = JSON.parse(processedData[field.name]);
+          processedData[field.name] = JSON.parse(raw);
         } catch (e) {
           // If parse fails, leave as string (validation will likely catch it)
           console.warn(`Failed to parse JSON for field ${field.name}`, e);
         }
       }
-      if (
-        field.type === 'text' &&
-        typeof processedData[field.name] === 'string' &&
-        processedData[field.name].length > 0
-      ) {
+      if (field.type === 'text' && typeof raw === 'string' && raw.length > 0) {
         try {
-          processedData[field.name] = turndownHelper(processedData[field.name]);
+          processedData[field.name] = turndownHelper(raw);
         } catch (e) {
           // If turndown fails, leave as string (validation will likely catch it)
           console.warn(`Failed to turndown for field ${field.name}`, e);
@@ -137,7 +135,9 @@ export const RecordEditor = ({
 
   const renderInput = (field: SchemaField) => {
     const val = formData[field.name];
-    const setter = (v: any) => {
+    // Field values arrive as arbitrary JSON, but form controls only accept primitives.
+    const text = (v: unknown) => (v == null ? '' : String(v));
+    const setter = (v: unknown) => {
       setFormData({ ...formData, [field.name]: v });
       if (errors.find((e) => e.field === field.name)) {
         setErrors((prev) => prev.filter((e) => e.field !== field.name));
@@ -158,7 +158,7 @@ export const RecordEditor = ({
             label={field.name}
             required={field.required}
             options={field.options || []}
-            value={val || ''}
+            value={text(val)}
             onChange={(e) => setter(e.target.value)}
             icon={Icon && <Icon className="h-4 w-4" />}
             error={fieldError}
@@ -186,8 +186,8 @@ export const RecordEditor = ({
         return (
           <RichTextEditor
             label={field.name}
-            value={val || ''}
-            onChange={(e: any) => setter(e.target.value)}
+            value={text(val)}
+            onChange={(e: InputChangeEvent) => setter(e.target.value)}
             required={field.required}
             error={fieldError}
           />
@@ -205,7 +205,7 @@ export const RecordEditor = ({
 
             {val && (
               <div className="text-xs bg-secondary/20 p-2 rounded font-mono break-all flex justify-between items-center">
-                <span>{val}</span>
+                <span>{text(val)}</span>
                 <span className="text-[10px] text-emerald-500 uppercase font-bold tracking-wider">
                   Linked
                 </span>
@@ -227,9 +227,9 @@ export const RecordEditor = ({
               </Badge>
             </div>
             <FileUploader onUpload={(files) => handleBlobUpload(files, field.name)} />
-            {val && (
+            {!!val && (
               <div className="text-xs bg-secondary/20 p-1 rounded font-mono truncate">
-                Base64 Data ({val.length} chars)
+                Base64 Data ({text(val).length} chars)
               </div>
             )}
             {fieldError && <span className="text-xs text-destructive">{fieldError}</span>}
@@ -240,7 +240,7 @@ export const RecordEditor = ({
         return (
           <RelationPicker
             label={field.name}
-            value={val || ''}
+            value={text(val)}
             onChange={setter}
             relationTo={field.relationTo || ''}
             depth={depth}
@@ -252,7 +252,7 @@ export const RecordEditor = ({
         return (
           <UserPicker
             label={field.name}
-            value={val || ''}
+            value={text(val)}
             onChange={setter}
             depth={depth}
             error={fieldError}
@@ -266,7 +266,7 @@ export const RecordEditor = ({
             <TextInput
               label={`${field.name} (Array or CSV)`}
               required={field.required}
-              value={Array.isArray(val) ? JSON.stringify(val) : val || ''}
+              value={Array.isArray(val) ? JSON.stringify(val) : text(val)}
               onChange={(e) => {
                 const txt = e.target.value;
                 if (txt.startsWith('[') && txt.endsWith(']')) {
@@ -302,7 +302,7 @@ export const RecordEditor = ({
             type="datetime-local"
             label={field.name}
             required={field.required}
-            value={val ? new Date(val).toISOString().slice(0, 16) : ''}
+            value={val ? new Date(text(val)).toISOString().slice(0, 16) : ''}
             onChange={(e) => setter(new Date(e.target.value).toISOString())}
             icon={Icon && <Icon className="h-4 w-4" />}
             error={fieldError}
@@ -315,7 +315,7 @@ export const RecordEditor = ({
           <TextInput
             label={field.name}
             required={field.required}
-            value={val || ''}
+            value={text(val)}
             onChange={(e) =>
               setter(field.type === 'number' ? Number(e.target.value) : e.target.value)
             }

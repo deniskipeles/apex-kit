@@ -8,7 +8,7 @@ import { RecordEditor } from './RecordEditor';
 interface RecordFormProps {
   collection: Collection;
   record?: AppRecord;
-  onSave: (data: any) => Promise<void>;
+  onSave: (data: Record<string, unknown>) => Promise<void>;
   onCancel: () => void;
   depth?: number;
 }

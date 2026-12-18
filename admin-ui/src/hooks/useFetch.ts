@@ -6,7 +6,7 @@ interface FetchState<T> {
   error: Error | null;
 }
 
-export function useFetch<T>(fetcher: () => Promise<T>, dependencies: any[] = []) {
+export function useFetch<T>(fetcher: () => Promise<T>, dependencies: unknown[] = []) {
   const [state, setState] = useState<FetchState<T>>({
     data: null,
     isLoading: true,

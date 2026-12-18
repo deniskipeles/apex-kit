@@ -20,7 +20,7 @@ interface DataGridProps<T> {
   isLoading?: boolean;
 }
 
-export function DataGrid<T extends { [key: string]: any }>({
+export function DataGrid<T extends object>({
   data,
   columns,
   keyField,

@@ -6,6 +6,7 @@ import { Template, Script } from '../../../types';
 import { scriptsService } from '../../scripts/services/scriptsService';
 import { AiCodeAssistant } from '../../ai/components/AiCodeAssistant';
 import { CodeEditor } from '../../../components/form/CodeEditor'; // Import Monaco Editor
+import type { InputChangeEvent } from '../../../types/events';
 
 interface TemplateEditorProps {
   isOpen: boolean;
@@ -58,7 +59,9 @@ export const TemplateEditor = ({ isOpen, onClose, onSave, initialData }: Templat
               <Label>Slug (URL Path)</Label>
               <Input
                 value={formData.slug}
-                onChange={(e: any) => setFormData({ ...formData, slug: e.target.value })}
+                onChange={(e: InputChangeEvent) =>
+                  setFormData({ ...formData, slug: e.target.value })
+                }
                 placeholder="components/header"
                 disabled={!!initialData} // Slug immutable
                 className="font-mono"
@@ -72,7 +75,7 @@ export const TemplateEditor = ({ isOpen, onClose, onSave, initialData }: Templat
               <Label>Linked Data Script</Label>
               <Select
                 value={formData.script_id || ''}
-                onChange={(e: any) =>
+                onChange={(e: InputChangeEvent) =>
                   setFormData({ ...formData, script_id: e.target.value || null })
                 }
               >
