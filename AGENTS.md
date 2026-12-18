@@ -14,7 +14,7 @@ Read §1 and §2 before touching anything. Everything else is reference.
 5. [The CI debug loop](#5-the-ci-debug-loop)
 6. [Admin UI (local checks)](#6-admin-ui-local-checks)
 7. [Python suite (CI only, debug binary)](#7-python-suite-ci-only-debug-binary)
-8. [Known failing Rust tests](#8-known-failing-rust-tests)
+8. [Test baseline and the bug classes behind it](#8-test-baseline-and-the-bug-classes-behind-it)
 9. [Why nothing is built locally](#9-why-nothing-is-built-locally)
 10. [Workflow internals](#10-workflow-internals)
 11. [Troubleshooting](#11-troubleshooting)
@@ -48,7 +48,7 @@ Run this checklist every time. Steps 1 and 2 are the ones agents skip and regret
 | --- | --- | --- | --- |
 | 1 | Any `.rs` file | Format via §4 **before** committing. Formatting is part of committing, not part of fixing a red build. | Pipeline stage 1 (`cargo fmt --check`) |
 | 2 | Anything in `admin-ui/` | `npm run lint`, `npx tsc --noEmit`, `npm run build` (§6) | Nothing in CI — you are the gate |
-| 3 | Tests | Read §8 first; new failures are yours | Pipeline stage 3 |
+| 3 | Tests | Read §8 first; any failure is yours, the stage is a hard gate | Pipeline stage 3 |
 | 4 | `apexkit_tools/test/pysuite/` | Expect them to run in stage 5 only | `pysuite` job |
 | 5 | Only docs/YAML | Nothing to run | — |
 
@@ -64,7 +64,7 @@ to `openhands/**` and `dev/**` (plus manual dispatch), on `ubuntu-latest` (4 vCP
 | --- | --- | --- | --- |
 | `check` | 1 | `cargo fmt --all -- --check` | **hard gate** |
 | `check` | 2 | `cargo check --workspace --all-targets` | **hard gate** |
-| `check` | 3 | `cargo test --workspace --no-fail-fast` | **report-only** (see below) |
+| `check` | 3 | `cargo test --workspace --no-fail-fast` | **hard gate** |
 | `pysuite` | 4 | `cargo build -p apexkit-cli` (debug) | **hard gate** |
 | `pysuite` | 5 | `pytest -q` (127 tests, `APEXKIT_BIN=target/debug/apexkit-cli`) | **hard gate** |
 
@@ -72,14 +72,18 @@ Stages 1–3 are sequential steps of one job: each fails the job, so a later sta
 on a broken earlier one. `pysuite` declares `needs: check`, so it only runs after the `check`
 job passes.
 
-**Why stage 3 is report-only:** 16 tests fail on `main` for pre-existing reasons (§8). A
-hard-gating test stage would block `pysuite` and the whole debug loop, so `cargo test` runs
-with `continue-on-error: true` and `--no-fail-fast` (one run lists every failure). The
-failures are still printed, and the step is marked failed in the UI.
+**Stage 3 was report-only until 2026-12-18**, while 16 tests failed on `main` for
+pre-existing reasons. That baseline is now green (§8) and `continue-on-error` is gone, so
+every stage hard-gates the next and `pysuite` (`needs: check`) only runs after the whole
+Rust suite passes. `--no-fail-fast` stays: one run still lists every failure instead of
+stopping at the first binary.
 
-**To restore strict ordering** once §8 is empty: delete `continue-on-error: true` from the
-Tests step, then split `cargo test` into its own `tests` job that `pysuite` needs. Until
-then, diff your run's failing set against §8: anything new is yours.
+**Tests must exercise the production stack.** `app_router` is the bare router; the CORS,
+rate-limit, compression and tracing layers live in `production_router`. Drive the latter
+(`fresh_app_production` in `crates/apexkit-api/tests/common/mod.rs`) for anything that
+asserts on those layers, and send requests through `send_req`, which injects the loopback
+`ConnectInfo` that handlers and the rate limiter extract. A raw `oneshot` without
+`ConnectInfo` returns 500, not the status you are testing.
 
 ## 4. Formatting Rust without rustfmt
 
@@ -204,25 +208,31 @@ builds anything — it takes `--bin`, `APEXKIT_BIN`, or a default path.
 - Failures print the pytest traceback plus the server's log tail, because `harness.py`
   surfaces it on boot failure.
 
-## 8. Known failing Rust tests
+## 8. Test baseline and the bug classes behind it
 
-`cargo test --workspace --no-fail-fast` on `main` (2026-12-17) reports **16 failures**. Four
-more were already fixed as stale expectations: `admin_users_requires_admin` and
-`create_collection_requires_auth` (403, not 401), `admin_logs_listing` (queried
-`type=system` after writing an audit row), `graphql_status_query_works` (`_status` ->
-`status`).
+`cargo test --workspace --no-fail-fast` is **green** as of 2026-12-18. The 16 failures that
+used to sit on `main` were real bugs, not stale expectations, so knowing the classes helps
+you recognise the next instance of each.
 
-| Count | Tests | File | Observed |
+| Class | Symptom | Root cause | Where |
 | --- | --- | --- | --- |
-| 7 | `index_and_search_returns_matching_record`, `upsert_replaces_previous_document`, `delete_record_removes_from_index`, `index_batch_indexes_all_records`, `instant_search_returns_scored_snippets`, `numeric_field_is_searchable`, `search_is_prefix_and_case_insensitive` | `apexkit-core/tests/search_test.rs` | Index returns 0 hits; the whole tantivy path fails, not one case |
-| 4 | `cors_preflight_allows_configured_methods`, `compression_negotiation_works`, `rate_limit_headers_are_present`, `tenant_header_for_unknown_tenant_returns_not_found` | `apexkit-api/tests/middleware_test.rs` | 405 on preflight, 500 on compressed response, missing rate-limit headers, 500 instead of 404 for an unknown tenant |
-| 2 | `metrics_endpoint_responds`, `openapi_spec_is_served` | `apexkit-api/tests/system_routes_test.rs` | 501 from `/metrics`, non-JSON body from the OpenAPI route |
-| 2 | `test_policy_sql_compilation`, `test_log_directive_policies` | `apexkit-core/tests/policies.rs` | Compiled SQL shape drifted (`NOT (...)` handling) |
-| 1 | `local_storage_list_prefix_finds_files` | `apexkit-core/tests/realtime_storage_test.rs` | `NotFound` on a path the test assumes exists |
+| Stale search reader | Every search right after an index call returns 0 hits | Reader used `ReloadPolicy::OnCommitWithDelay` (~2 s); no reload after commit | `apexkit-core/src/search/engine.rs` |
+| Unstemmed query | Inflected query (`running`) misses an indexed `Running` | Index uses the `en_stem` analyzer, query side did not stem | `apexkit-core/src/search/reader.rs` |
+| `$nin` logic | A deny-listed value passes the policy | Compiled to `NOT (a AND NOT b)` = `(NOT a) OR b`; each element must be negated and AND-ed | `apexkit-core/src/query/filter.rs` |
+| Missing parent dir | Saving a key with a slash (`a/one.txt`) fails `NotFound` | `LocalStorage::save` never created the parent directory | `apexkit-core/src/storage/local.rs` |
+| Bare router in tests | CORS 405, no rate-limit headers, no gzip, 501 from `/metrics` | Tests drove `app_router` (no production layers) and left `metrics: None` | `apexkit-api/tests/*` |
+| Missing `ConnectInfo` | 500 where the handler should answer 401/404 | `oneshot` without the extension that socket servers inject | `apexkit-api/tests/middleware_test.rs` |
 
-The middleware and search failures look like real behaviour bugs, not stale assertions, so
-they need product decisions rather than blind test edits. Diff your run against this list;
-anything new is yours to fix. When the list is empty, make stage 3 a hard gate (§3).
+Two rules that follow from this:
+
+- **Prefer behaviour over string assertions.** The policy tests matched compiled SQL
+  substrings and broke on every formatting change. They now execute the SQL against an
+  in-memory SQLite `records` table and assert the matched rows.
+- **A failure is a bug report until proven otherwise.** Check the production code before
+  editing the assertion; five of the six classes above were product bugs.
+
+The OpenAPI document is split the same way on all three routers: `/openapi.json` serves the
+Scalar UI page, `/scalar-openapi.json` serves the JSON spec.
 
 ## 9. Why nothing is built locally
 
@@ -277,7 +287,7 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
 | `test result: FAILED` naming anything else | You broke it | Fix it |
 | `RuntimeError: ApexKit exited early` / `did not become ready` | Debug binary crashed on boot; the harness prints its log tail | Read that tail — usually a `static/` asset or an env default |
 | `pytest` skips: "no ApexKit binary available" | `APEXKIT_BIN` unset or build produced nothing | Check the `Build debug binary` step |
-| Job "successful" but the Tests step is red | `continue-on-error` (§3) | Read the failures, compare with §8 |
+| Tests fail | §8 | Read the failure, fix the code, not the assertion |
 
 ## 12. Branch, commit, PR
 
