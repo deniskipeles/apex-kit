@@ -40,7 +40,9 @@ fn data_conn(dir: &std::path::Path) -> Connection {
 
 fn ledger_names(conn: &Connection, col_id: i64) -> Vec<String> {
     let mut stmt = conn
-        .prepare("SELECT index_name FROM _applied_indexes WHERE collection_id = ?1 ORDER BY index_name")
+        .prepare(
+            "SELECT index_name FROM _applied_indexes WHERE collection_id = ?1 ORDER BY index_name",
+        )
         .unwrap();
     let rows = stmt
         .query_map(rusqlite::params![col_id], |row| row.get::<_, String>(0))
@@ -62,11 +64,17 @@ fn index_sql(conn: &Connection, name: &str) -> Option<String> {
 async fn unique_field_rejects_duplicate_within_a_collection_only() {
     let (dir, db) = fresh_db("sqlidx_unique").await;
     let col = db
-        .create_collection("products", &Some(parse_schema(unique_field_schema("sku", "uid_sku"))), None)
+        .create_collection(
+            "products",
+            &Some(parse_schema(unique_field_schema("sku", "uid_sku"))),
+            None,
+        )
         .await
         .unwrap();
 
-    db.create_record(col, &json!({ "sku": "ABC" })).await.unwrap();
+    db.create_record(col, &json!({ "sku": "ABC" }))
+        .await
+        .unwrap();
 
     let err = db
         .create_record(col, &json!({ "sku": "ABC" }))
@@ -98,13 +106,19 @@ async fn unique_field_rejects_duplicate_within_a_collection_only() {
 async fn missing_unique_values_do_not_conflict() {
     let (dir, db) = fresh_db("sqlidx_nulls").await;
     let col = db
-        .create_collection("items", &Some(parse_schema(unique_field_schema("sku", "uid_sku"))), None)
+        .create_collection(
+            "items",
+            &Some(parse_schema(unique_field_schema("sku", "uid_sku"))),
+            None,
+        )
         .await
         .unwrap();
 
     db.create_record(col, &json!({})).await.unwrap();
     db.create_record(col, &json!({})).await.unwrap();
-    db.create_record(col, &json!({ "sku": null })).await.unwrap();
+    db.create_record(col, &json!({ "sku": null }))
+        .await
+        .unwrap();
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -113,7 +127,11 @@ async fn missing_unique_values_do_not_conflict() {
 async fn failed_update_leaves_the_record_untouched() {
     let (dir, db) = fresh_db("sqlidx_update").await;
     let col = db
-        .create_collection("items", &Some(parse_schema(unique_field_schema("sku", "uid_sku"))), None)
+        .create_collection(
+            "items",
+            &Some(parse_schema(unique_field_schema("sku", "uid_sku"))),
+            None,
+        )
         .await
         .unwrap();
 
@@ -241,13 +259,14 @@ async fn relation_of_type_one_is_unique() {
 async fn renaming_a_unique_field_rebuilds_its_index() {
     let (dir, db) = fresh_db("sqlidx_rename").await;
     let col = db
-        .create_collection("items", &Some(parse_schema(unique_field_schema("sku", "uid_fixed"))), None)
+        .create_collection(
+            "items",
+            &Some(parse_schema(unique_field_schema("sku", "uid_fixed"))),
+            None,
+        )
         .await
         .unwrap();
-    let rec = db
-        .create_record(col, &json!({ "sku": "X" }))
-        .await
-        .unwrap();
+    let rec = db.create_record(col, &json!({ "sku": "X" })).await.unwrap();
 
     // Same uid, new name: the index keeps its name, so only the ledger's field
     // list reveals that the expression must be rebuilt.
@@ -289,13 +308,20 @@ async fn renaming_a_unique_field_rebuilds_its_index() {
 async fn deleting_a_collection_drops_its_indexes_and_ledger_rows() {
     let (dir, db) = fresh_db("sqlidx_delete").await;
     let col = db
-        .create_collection("items", &Some(parse_schema(unique_field_schema("sku", "uid_sku"))), None)
+        .create_collection(
+            "items",
+            &Some(parse_schema(unique_field_schema("sku", "uid_sku"))),
+            None,
+        )
         .await
         .unwrap();
 
     let conn = data_conn(&dir);
     let name = format!("idx_u_{col}_uid_sku");
-    assert!(index_sql(&conn, &name).is_some(), "index should exist first");
+    assert!(
+        index_sql(&conn, &name).is_some(),
+        "index should exist first"
+    );
 
     db.delete_collection(col).await.unwrap();
 

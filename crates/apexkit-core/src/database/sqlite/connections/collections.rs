@@ -317,9 +317,8 @@ impl CollectionStore for ApexKit {
         // SQLite cascades rows, not DDL: the indexes have to be dropped by name.
         let index_names: Vec<String> = {
             let conn = self.get_data_read().await;
-            let mut stmt = conn.prepare(
-                "SELECT index_name FROM _applied_indexes WHERE collection_id = ?1",
-            )?;
+            let mut stmt =
+                conn.prepare("SELECT index_name FROM _applied_indexes WHERE collection_id = ?1")?;
             let mut rows = stmt.query(rusqlite::params![id])?;
             let mut names = Vec::new();
             while let Some(row) = rows.next()? {

@@ -1,7 +1,7 @@
 use super::super::traits::IntoSqlVal;
+use crate::batching;
 use crate::models::schema::CollectionSchema;
 use crate::models::{Collection, Record};
-use crate::batching;
 use rusqlite::{Connection, Row};
 use std::collections::{HashMap, HashSet};
 
@@ -219,7 +219,12 @@ pub fn plan_indexes(col_id: i64, schema: &CollectionSchema) -> Vec<IndexPlan> {
             ));
         } else if def.sql_indexed {
             plans.push(single_field_plan(
-                col_id, "idx_n", "non_unique", name, &def.uid, false,
+                col_id,
+                "idx_n",
+                "non_unique",
+                name,
+                &def.uid,
+                false,
             ));
         }
     }
@@ -227,11 +232,21 @@ pub fn plan_indexes(col_id: i64, schema: &CollectionSchema) -> Vec<IndexPlan> {
     for (name, def) in &schema.relations {
         if def.relation_type == crate::models::schema::RelationType::One {
             plans.push(single_field_plan(
-                col_id, "idx_ru", "rel_unique", name, &def.uid, true,
+                col_id,
+                "idx_ru",
+                "rel_unique",
+                name,
+                &def.uid,
+                true,
             ));
         } else if def.sql_indexed {
             plans.push(single_field_plan(
-                col_id, "idx_n", "non_unique", name, &def.uid, false,
+                col_id,
+                "idx_n",
+                "non_unique",
+                name,
+                &def.uid,
+                false,
             ));
         }
     }
@@ -351,9 +366,7 @@ const UPSERT_LEDGER: &str = "INSERT INTO _applied_indexes (index_name, collectio
      ON CONFLICT(index_name) DO UPDATE SET \
      collection_id = excluded.collection_id, kind = excluded.kind, fields = excluded.fields";
 
-fn batcher_err(
-    e: String,
-) -> Box<dyn std::error::Error + Send + Sync> {
+fn batcher_err(e: String) -> Box<dyn std::error::Error + Send + Sync> {
     Box::new(std::io::Error::other(e))
 }
 
