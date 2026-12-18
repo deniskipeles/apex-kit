@@ -1,5 +1,7 @@
 use super::ApexKit;
-use crate::database::sqlite::utils::{reconcile_sql_indexes, row_to_collection};
+use crate::database::sqlite::utils::{
+    apply_index_changes, plan_index_changes, plan_indexes, row_to_collection,
+};
 use crate::database::traits::{CollectionStore, IntoSqlVal};
 use crate::models::schema::CollectionSchema;
 use crate::models::{Collection, FieldType};
@@ -75,7 +77,7 @@ impl CollectionStore for ApexKit {
             {
                 self.search.load_index(id, s)?;
             }
-            reconcile_sql_indexes(&self.data_batcher, id, s, None).await?;
+            self.reconcile_indexes_for(id, s).await?;
         }
         Ok(id)
     }
@@ -179,8 +181,10 @@ impl CollectionStore for ApexKit {
                         .find(|(_, old_def)| old_def.uid == new_def.uid)
                         && old_name != new_name
                     {
+                        // jsonb_* keeps migrated rows as compact binary JSON; json_extract
+                        // would store an object or array value as a quoted string.
                         let sql = format!(
-                            "UPDATE records SET data = json_remove(json_set(data,'$.{}',json_extract(data,'$.{}')),'$.{}') \
+                            "UPDATE records SET data = jsonb_remove(jsonb_set(data,'$.{}',jsonb_extract(data,'$.{}')),'$.{}') \
                              WHERE collection_id = ? AND json_type(data,'$.{}') IS NOT NULL",
                             new_name, old_name, old_name, old_name
                         );
@@ -202,8 +206,10 @@ impl CollectionStore for ApexKit {
                         .find(|(_, old_def)| old_def.uid == new_def.uid)
                         && old_name != new_name
                     {
+                        // jsonb_* keeps migrated rows as compact binary JSON; json_extract
+                        // would store an object or array value as a quoted string.
                         let sql = format!(
-                            "UPDATE records SET data = json_remove(json_set(data,'$.{}',json_extract(data,'$.{}')),'$.{}') \
+                            "UPDATE records SET data = jsonb_remove(jsonb_set(data,'$.{}',jsonb_extract(data,'$.{}')),'$.{}') \
                              WHERE collection_id = ? AND json_type(data,'$.{}') IS NOT NULL",
                             new_name, old_name, old_name, old_name
                         );
@@ -286,7 +292,7 @@ impl CollectionStore for ApexKit {
                 }
             }
 
-            reconcile_sql_indexes(&self.data_batcher, id, s, old_schema.as_ref()).await?;
+            self.reconcile_indexes_for(id, s).await?;
 
             if s.fields.values().any(|f| f.ose_indexed)
                 || s.relations.values().any(|r| r.ose_indexed)
@@ -307,6 +313,33 @@ impl CollectionStore for ApexKit {
         let map_err = |e: String| -> Box<dyn std::error::Error + Send + Sync> {
             Box::new(std::io::Error::other(e))
         };
+
+        // SQLite cascades rows, not DDL: the indexes have to be dropped by name.
+        let index_names: Vec<String> = {
+            let conn = self.get_data_read().await;
+            let mut stmt = conn.prepare(
+                "SELECT index_name FROM _applied_indexes WHERE collection_id = ?1",
+            )?;
+            let mut rows = stmt.query(rusqlite::params![id])?;
+            let mut names = Vec::new();
+            while let Some(row) = rows.next()? {
+                names.push(row.get(0)?);
+            }
+            names
+        };
+        for name in index_names {
+            self.data_batcher
+                .execute(format!("DROP INDEX IF EXISTS \"{}\"", name), vec![])
+                .await
+                .map_err(map_err)?;
+        }
+        self.data_batcher
+            .execute(
+                "DELETE FROM _applied_indexes WHERE collection_id = ?1".into(),
+                vec![id.into_val()],
+            )
+            .await
+            .map_err(map_err)?;
 
         self.data_batcher
             .execute(
@@ -338,5 +371,22 @@ impl CollectionStore for ApexKit {
             .map_err(map_err)?;
         let _ = self.search.delete_index(id);
         Ok(())
+    }
+}
+
+impl ApexKit {
+    /// Plan the index diff on a read connection, then apply it through the write
+    /// manager. The two phases must stay separate: the write manager locks the
+    /// same connection mutex, so a guard held across an await would deadlock.
+    async fn reconcile_indexes_for(
+        &self,
+        col_id: i64,
+        schema: &CollectionSchema,
+    ) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let change = {
+            let conn = self.get_data_read().await;
+            plan_index_changes(&conn, col_id, plan_indexes(col_id, schema))?
+        };
+        apply_index_changes(&self.data_batcher, col_id, change).await
     }
 }

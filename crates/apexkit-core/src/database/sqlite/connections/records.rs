@@ -1,7 +1,5 @@
 use super::ApexKit;
-use crate::database::sqlite::utils::{
-    commit_uniqueness, enforce_uniqueness, row_to_collection, row_to_record,
-};
+use crate::database::sqlite::utils::{row_to_collection, row_to_record};
 use crate::database::traits::{CollectionStore, IntoSqlVal, RecordStore};
 use crate::models::schema::CollectionSchema;
 use crate::models::{ListResult, Record};
@@ -272,63 +270,16 @@ impl RecordStore for ApexKit {
 
         let jsonb_bytes = serde_sqlite_jsonb::to_vec(&merged_data).map_err(Box::new)?;
 
-        {
-            let conn = self.get_data_read().await;
-            enforce_uniqueness(&conn, collection_id, Some(record_id), &merged_data, &schema)?;
-        }
-
+        // The UNIQUE indexes on `records` reject a duplicate at the B-tree layer,
+        // so a failed UPDATE changes nothing and needs no compensating rollback.
         // [V2 MIGRATION SAFE]: Cast the parameter instead of the column to maintain O(1) Index lookups
         self.data_batcher.execute(
             "UPDATE records SET data = ?1,updated = CURRENT_TIMESTAMP WHERE collection_id = ?2 AND id IN (?3, CAST(?3 AS TEXT), CAST(?3 AS INTEGER))".into(),
             vec![rusqlite::types::Value::Blob(jsonb_bytes), collection_id.into_val(), record_id.into_val()]
-        ).await.map_err(|e| Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>)?;
+        ).await.map_err(map_write_error)?;
 
-        let unique_future = commit_uniqueness(
-            &self.data_batcher,
-            collection_id,
-            record_id,
-            &merged_data,
-            &schema,
-        );
-
-        let sync_future = self.sync_relations(collection_id, record_id, &merged_data, &schema);
-
-        if let Err(e) = tokio::try_join!(unique_future, sync_future) {
-            // COMPENSATING ROLLBACK: Restore previous data state if the uniqueness constraint failed
-            if let Ok(old_jsonb) = serde_sqlite_jsonb::to_vec(&existing.data) {
-                let _ = self.data_batcher.execute(
-                    "UPDATE records SET data = ?1, updated = ?2 WHERE collection_id = ?3 AND id IN (?4, CAST(?4 AS TEXT), CAST(?4 AS INTEGER))".into(),
-                    vec![
-                        rusqlite::types::Value::Blob(old_jsonb),
-                        existing.updated.clone().into_val(),
-                        collection_id.into_val(),
-                        record_id.into_val()
-                    ]
-                ).await;
-            }
-            // Restore previous unique values
-            let _ = commit_uniqueness(
-                &self.data_batcher,
-                collection_id,
-                record_id,
-                &existing.data,
-                &schema,
-            )
-            .await;
-            // Restore previous relations
-            let _ = self
-                .sync_relations(collection_id, record_id, &existing.data, &schema)
-                .await;
-
-            let err_msg = e.to_string();
-            if err_msg.contains("UNIQUE constraint failed") {
-                return Err(Box::new(std::io::Error::new(
-                    std::io::ErrorKind::AlreadyExists,
-                    "Unique constraint violation: This value or combination already exists.",
-                )));
-            }
-            return Err(e);
-        }
+        self.sync_relations(collection_id, record_id, &merged_data, &schema)
+            .await?;
 
         Ok(Record {
             id: record_id,
@@ -419,10 +370,6 @@ impl RecordStore for ApexKit {
                 "DELETE FROM records WHERE collection_id = ?1 AND id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))".into(),
                 vec![del_col_id.into_val(), del_rec_id.into_val()],
             );
-            let f2 = self.data_batcher.execute(
-                "DELETE FROM _unique_values WHERE record_id IN (?1, CAST(?1 AS TEXT), CAST(?1 AS INTEGER))".into(),
-                vec![del_rec_id.into_val()],
-            );
             let f3 = self.data_batcher.execute(
                 "DELETE FROM _relations WHERE origin_col_id=?1 AND origin_rec_id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))".into(),
                 vec![del_col_id.into_val(), del_rec_id.into_val()],
@@ -436,13 +383,26 @@ impl RecordStore for ApexKit {
                 vec![del_col_id.into_val(), del_rec_id.into_val()],
             );
 
-            let _ = tokio::try_join!(f1, f2, f3, f4).map_err(map_err)?;
+            let _ = tokio::try_join!(f1, f3, f4).map_err(map_err)?;
             let _ = f5.await.map_err(map_err)?;
 
             let _ = self.search.delete_record(del_col_id, del_rec_id);
         }
 
         Ok(())
+    }
+}
+
+/// Turn a raw SQLite constraint failure into an error kind the API layer can map
+/// to `409 Conflict` instead of a generic 500.
+fn map_write_error(e: String) -> Box<dyn std::error::Error + Send + Sync> {
+    if e.contains("UNIQUE constraint failed") {
+        Box::new(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "Unique constraint violation: This value or combination already exists.",
+        ))
+    } else {
+        Box::new(std::io::Error::other(e))
     }
 }
 
@@ -493,11 +453,6 @@ impl ApexKit {
 
         let jsonb_bytes = serde_sqlite_jsonb::to_vec(&final_data).map_err(Box::new)?;
 
-        {
-            let conn = self.get_data_read().await;
-            enforce_uniqueness(&conn, collection_id, record_id, &final_data, &schema)?;
-        }
-
         let actual_record_id = if let Some(rid) = record_id {
             self.data_batcher
                 .execute(
@@ -508,7 +463,8 @@ impl ApexKit {
                         rusqlite::types::Value::Blob(jsonb_bytes),
                     ],
                 )
-                .await?;
+                .await
+                .map_err(map_write_error)?;
             rid
         } else {
             self.data_batcher
@@ -519,54 +475,14 @@ impl ApexKit {
                         rusqlite::types::Value::Blob(jsonb_bytes),
                     ],
                 )
-                .await?
+                .await
+                .map_err(map_write_error)?
         };
 
-        let unique_future = commit_uniqueness(
-            &self.data_batcher,
-            collection_id,
-            actual_record_id,
-            &final_data,
-            &schema,
-        );
-
-        let relation_future =
-            self.sync_relations(collection_id, actual_record_id, &final_data, &schema);
-
-        if let Err(e) = tokio::try_join!(unique_future, relation_future) {
-            // COMPENSATING ROLLBACK: Prevent leaked duplicate records during high-concurrency race conditions
-            let _ = self
-                .data_batcher
-                .execute(
-                    "DELETE FROM records WHERE collection_id = ?1 AND id = ?2".into(),
-                    vec![collection_id.into_val(), actual_record_id.into_val()],
-                )
-                .await;
-            let _ = self
-                .data_batcher
-                .execute(
-                    "DELETE FROM _unique_values WHERE record_id = ?1".into(),
-                    vec![actual_record_id.into_val()],
-                )
-                .await;
-            let _ = self
-                .data_batcher
-                .execute(
-                    "DELETE FROM _relations WHERE origin_col_id=?1 AND origin_rec_id=?2".into(),
-                    vec![collection_id.into_val(), actual_record_id.into_val()],
-                )
-                .await;
-
-            // Format the raw SQLite constraint error for the user
-            let err_msg = e.to_string();
-            if err_msg.contains("UNIQUE constraint failed") {
-                return Err(Box::new(std::io::Error::new(
-                    std::io::ErrorKind::AlreadyExists,
-                    "Unique constraint violation: This value or combination already exists.",
-                )));
-            }
-            return Err(e);
-        }
+        // A duplicate value fails the INSERT itself (UNIQUE index), so there is no
+        // half-written record to compensate for.
+        self.sync_relations(collection_id, actual_record_id, &final_data, &schema)
+            .await?;
 
         Ok(actual_record_id)
     }

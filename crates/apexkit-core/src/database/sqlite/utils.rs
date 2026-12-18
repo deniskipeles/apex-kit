@@ -1,10 +1,9 @@
 use super::super::traits::IntoSqlVal;
 use crate::models::schema::CollectionSchema;
 use crate::models::{Collection, Record};
-use crate::{COMPOSITE_SEPARATOR, batching};
+use crate::batching;
 use rusqlite::{Connection, Row};
-use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{HashMap, HashSet};
 
 pub fn row_to_collection(
     row: &Row,
@@ -98,371 +97,330 @@ pub fn calculate_dir_size(path: &std::path::Path) -> std::io::Result<u64> {
     Ok(total_size)
 }
 
-pub fn serialize_unique_val(val: &Value) -> String {
-    match val {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => n.to_string(),
-        Value::Bool(b) => b.to_string(),
-        _ => val.to_string(),
-    }
+/// One schema-managed index on `records`.
+///
+/// `fields` is the JSON array stored in `_applied_indexes`; it changes when a
+/// field is renamed, which is how a rename forces an index rebuild even though
+/// the index name (built from the stable `uid`) does not change.
+pub struct IndexPlan {
+    pub name: String,
+    pub kind: &'static str,
+    pub fields: String,
+    pub create_sql: String,
+    pub dup_check_sql: Option<String>,
 }
 
-pub fn check_conflict(
-    conn: &Connection,
-    key: &str,
-    val: &str,
-    current_rec_id: Option<i64>,
-    err_context: &str,
-) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let mut stmt =
-        conn.prepare("SELECT record_id FROM _unique_values WHERE index_key = ?1 AND value = ?2")?;
-    let mut rows = stmt.query(rusqlite::params![key.to_string(), val.to_string()])?;
-    if let Some(row) = rows.next()? {
-        let existing_id: i64 = row.get(0)?;
-        if Some(existing_id) != current_rec_id {
-            let msg = format!(
-                "Unique constraint violation: {} with value '{}' already exists.",
-                err_context, val
-            );
-            return Err(Box::new(std::io::Error::new(
-                std::io::ErrorKind::AlreadyExists,
-                msg,
-            )));
-        }
+pub type IndexResult = std::result::Result<(), Box<dyn std::error::Error + Send + Sync>>;
+
+/// FNV-1a. Stable across restarts, platforms and toolchain upgrades, so a
+/// composite index keeps its name without pulling in a hashing crate.
+fn short_hash(input: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in input.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    Ok(())
+    format!("{:08x}", (hash ^ (hash >> 32)) as u32)
 }
 
-pub fn enforce_uniqueness(
-    conn: &Connection,
+fn json_expr(field: &str) -> String {
+    format!("json_extract(data, '$.{}')", field)
+}
+
+fn field_uid(schema: &CollectionSchema, name: &str) -> Option<String> {
+    schema
+        .fields
+        .get(name)
+        .map(|f| f.uid.clone())
+        .or_else(|| schema.relations.get(name).map(|r| r.uid.clone()))
+}
+
+fn not_null_predicate(exprs: &[String]) -> String {
+    exprs
+        .iter()
+        .map(|e| format!("{} IS NOT NULL", e))
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+fn single_field_plan(
     col_id: i64,
-    record_id: Option<i64>,
-    data: &Value,
-    schema: &CollectionSchema,
-) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    prefix: &str,
+    kind: &'static str,
+    field: &str,
+    uid: &str,
+    unique: bool,
+) -> IndexPlan {
+    let name = format!("{}_{}_{}", prefix, col_id, uid);
+    let expr = json_expr(field);
+    // `WHERE collection_id = n` keeps one collection's values from colliding
+    // with another's; `IS NOT NULL` keeps missing values out of the constraint.
+    let predicate = if unique {
+        format!("collection_id = {} AND {} IS NOT NULL", col_id, expr)
+    } else {
+        format!("collection_id = {}", col_id)
+    };
+    let unique_kw = if unique { "UNIQUE " } else { "" };
+
+    IndexPlan {
+        create_sql: format!(
+            "CREATE {}INDEX IF NOT EXISTS \"{}\" ON records ({}) WHERE {}",
+            unique_kw, name, expr, predicate
+        ),
+        dup_check_sql: unique.then(|| {
+            format!(
+                "SELECT 1 FROM records WHERE collection_id = {} AND {} GROUP BY {} HAVING COUNT(*) > 1 LIMIT 1",
+                col_id,
+                not_null_predicate(std::slice::from_ref(&expr)),
+                expr
+            )
+        }),
+        fields: serde_json::json!([field]).to_string(),
+        name,
+        kind,
+    }
+}
+
+fn composite_plan(col_id: i64, group: &[String], uids: &[String]) -> IndexPlan {
+    let name = format!("idx_c_{}_{}", col_id, short_hash(&uids.join(",")));
+    let exprs: Vec<String> = group.iter().map(|f| json_expr(f)).collect();
+    let predicate = not_null_predicate(&exprs);
+
+    IndexPlan {
+        create_sql: format!(
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"{}\" ON records ({}) WHERE collection_id = {} AND {}",
+            name,
+            exprs.join(", "),
+            col_id,
+            predicate
+        ),
+        dup_check_sql: Some(format!(
+            "SELECT 1 FROM records WHERE collection_id = {} AND {} GROUP BY {} HAVING COUNT(*) > 1 LIMIT 1",
+            col_id,
+            predicate,
+            exprs.join(", ")
+        )),
+        fields: serde_json::json!(group).to_string(),
+        name,
+        kind: "composite",
+    }
+}
+
+/// Every index the schema asks for. A `unique` field or a `RelationType::One`
+/// relation gets one UNIQUE index that also serves lookups, so `sql_indexed`
+/// does not add a second, redundant index for the same column.
+pub fn plan_indexes(col_id: i64, schema: &CollectionSchema) -> Vec<IndexPlan> {
+    let mut plans = Vec::new();
+
     for (name, def) in &schema.fields {
-        if def.unique.unwrap_or(false)
-            && let Some(val) = data.get(name)
-        {
-            if val.is_null() {
-                continue;
-            }
-            let val_str = serialize_unique_val(val);
-            let index_key = format!("{}-{}", col_id, def.uid);
-            check_conflict(
-                conn,
-                &index_key,
-                &val_str,
-                record_id,
-                &format!("Field '{}'", name),
-            )?;
+        if def.unique.unwrap_or(false) {
+            plans.push(single_field_plan(
+                col_id, "idx_u", "unique", name, &def.uid, true,
+            ));
+        } else if def.sql_indexed {
+            plans.push(single_field_plan(
+                col_id, "idx_n", "non_unique", name, &def.uid, false,
+            ));
         }
     }
 
     for (name, def) in &schema.relations {
-        if def.relation_type == crate::models::schema::RelationType::One
-            && let Some(val) = data.get(name)
-        {
-            if val.is_null() {
-                continue;
-            }
-            let val_str = serialize_unique_val(val);
-            let index_key = format!("{}-{}", col_id, def.uid);
-            check_conflict(
-                conn,
-                &index_key,
-                &val_str,
-                record_id,
-                &format!("Relation '{}'", name),
-            )?;
+        if def.relation_type == crate::models::schema::RelationType::One {
+            plans.push(single_field_plan(
+                col_id, "idx_ru", "rel_unique", name, &def.uid, true,
+            ));
+        } else if def.sql_indexed {
+            plans.push(single_field_plan(
+                col_id, "idx_n", "non_unique", name, &def.uid, false,
+            ));
         }
     }
 
-    for field_group in &schema.composite_unique {
-        let mut composite_uids = Vec::new();
-        let mut composite_values = Vec::new();
-        let mut missing_data = false;
-
-        for field_name in field_group {
-            let uid_opt = if let Some(def) = schema.fields.get(field_name) {
-                Some(def.uid.clone())
-            } else {
-                schema.relations.get(field_name).map(|rel| rel.uid.clone())
-            };
-
-            if let Some(uid) = uid_opt {
-                composite_uids.push(uid);
-                if let Some(val) = data.get(field_name) {
-                    if val.is_null() {
-                        missing_data = true;
-                        break;
-                    }
-                    composite_values.push(serialize_unique_val(val));
-                } else {
-                    missing_data = true;
-                    break;
-                }
-            } else {
-                missing_data = true;
-                break;
-            }
-        }
-
-        if missing_data {
+    for group in &schema.composite_unique {
+        if group.len() < 2 {
             continue;
         }
-
-        let mut map: BTreeMap<String, String> = BTreeMap::new();
-        for (i, uid) in composite_uids.iter().enumerate() {
-            map.insert(uid.clone(), composite_values[i].clone());
-        }
-        let sorted_uids: Vec<&String> = map.keys().collect();
-        let sorted_vals: Vec<&String> = map.values().collect();
-        let index_key = format!(
-            "{}-{}",
-            col_id,
-            sorted_uids
-                .iter()
-                .map(|s| s.as_str())
-                .collect::<Vec<&str>>()
-                .join("-")
-        );
-        let value_str = sorted_vals
+        let uids: Vec<String> = group
             .iter()
-            .map(|s| s.as_str())
-            .collect::<Vec<&str>>()
-            .join(COMPOSITE_SEPARATOR);
-        check_conflict(
-            conn,
-            &index_key,
-            &value_str,
-            record_id,
-            &format!("Combination {:?}", field_group),
+            .map(|f| field_uid(schema, f).unwrap_or_default())
+            .collect();
+        if uids.iter().any(|u| u.is_empty()) {
+            continue; // constraint names a field the schema does not define
+        }
+        plans.push(composite_plan(col_id, group, &uids));
+    }
+
+    plans
+}
+
+fn index_exists(conn: &Connection, name: &str) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name = ?1")?;
+    stmt.exists(rusqlite::params![name])
+}
+
+fn legacy_index_col_id(name: &str) -> Option<i64> {
+    name.strip_prefix("idx_col_")?
+        .split('_')
+        .next()?
+        .parse::<i64>()
+        .ok()
+}
+
+/// The DDL a schema change needs. Planned against a read connection, applied
+/// through the write manager, because both share one connection mutex: holding a
+/// read guard across a write would deadlock.
+pub struct IndexChange {
+    drop_names: Vec<String>,
+    create: Vec<IndexPlan>,
+}
+
+/// Diff the schema against `_applied_indexes` plus `sqlite_master`, and fail
+/// before any DDL is issued when a new UNIQUE index would already be violated.
+pub fn plan_index_changes(
+    conn: &Connection,
+    col_id: i64,
+    plans: Vec<IndexPlan>,
+) -> std::result::Result<IndexChange, Box<dyn std::error::Error + Send + Sync>> {
+    let mut ledger: HashMap<String, (String, String)> = HashMap::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT index_name, kind, fields FROM _applied_indexes WHERE collection_id = ?1",
+        )?;
+        let mut rows = stmt.query(rusqlite::params![col_id])?;
+        while let Some(row) = rows.next()? {
+            ledger.insert(row.get(0)?, (row.get(1)?, row.get(2)?));
+        }
+    }
+
+    let desired: HashSet<&str> = plans.iter().map(|p| p.name.as_str()).collect();
+    let mut drop_names: Vec<String> = ledger
+        .keys()
+        .filter(|name| !desired.contains(name.as_str()))
+        .cloned()
+        .collect();
+
+    // Pre-ledger indexes (`idx_col_*`) are invisible to the ledger, so they are
+    // dropped on sight for this collection.
+    {
+        let mut stmt = conn.prepare(
+            "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='records' AND name LIKE 'idx_col_%'",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let name: String = row.get(0)?;
+            if legacy_index_col_id(&name) == Some(col_id) && !drop_names.contains(&name) {
+                drop_names.push(name);
+            }
+        }
+    }
+
+    let mut create = Vec::new();
+    for plan in plans {
+        let unchanged = ledger
+            .get(&plan.name)
+            .map(|(kind, fields)| kind.as_str() == plan.kind && *fields == plan.fields)
+            .unwrap_or(false);
+        let exists = index_exists(conn, &plan.name)?;
+
+        if unchanged && exists {
+            continue;
+        }
+        if exists && !drop_names.contains(&plan.name) {
+            drop_names.push(plan.name.clone());
+        }
+        if let Some(dup_sql) = &plan.dup_check_sql {
+            let mut stmt = conn.prepare(dup_sql)?;
+            if stmt.exists([])? {
+                return Err(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    format!(
+                        "Cannot enforce uniqueness on {}: duplicate values already exist in this collection.",
+                        plan.fields
+                    ),
+                )));
+            }
+        }
+        create.push(plan);
+    }
+
+    Ok(IndexChange { drop_names, create })
+}
+
+const UPSERT_LEDGER: &str = "INSERT INTO _applied_indexes (index_name, collection_id, kind, fields) \
+     VALUES (?1, ?2, ?3, ?4) \
+     ON CONFLICT(index_name) DO UPDATE SET \
+     collection_id = excluded.collection_id, kind = excluded.kind, fields = excluded.fields";
+
+fn batcher_err(
+    e: String,
+) -> Box<dyn std::error::Error + Send + Sync> {
+    Box::new(std::io::Error::other(e))
+}
+
+pub async fn apply_index_changes(
+    batcher: &batching::WriteManager,
+    col_id: i64,
+    change: IndexChange,
+) -> IndexResult {
+    for name in change.drop_names {
+        batcher
+            .execute(format!("DROP INDEX IF EXISTS \"{}\"", name), vec![])
+            .await
+            .map_err(batcher_err)?;
+        batcher
+            .execute(
+                "DELETE FROM _applied_indexes WHERE index_name = ?1".into(),
+                vec![name.into_val()],
+            )
+            .await
+            .map_err(batcher_err)?;
+    }
+
+    for plan in change.create {
+        batcher
+            .execute(plan.create_sql.clone(), vec![])
+            .await
+            .map_err(batcher_err)?;
+        batcher
+            .execute(
+                UPSERT_LEDGER.into(),
+                vec![
+                    plan.name.into_val(),
+                    col_id.into_val(),
+                    plan.kind.to_string().into_val(),
+                    plan.fields.into_val(),
+                ],
+            )
+            .await
+            .map_err(batcher_err)?;
+    }
+
+    Ok(())
+}
+
+/// Startup/backfill path: the server is not serving yet, so the raw connection
+/// can plan and apply in one go without touching the write manager.
+pub fn reconcile_indexes_sync(
+    conn: &Connection,
+    col_id: i64,
+    schema: &CollectionSchema,
+) -> IndexResult {
+    let change = plan_index_changes(conn, col_id, plan_indexes(col_id, schema))?;
+
+    for name in change.drop_names {
+        conn.execute(&format!("DROP INDEX IF EXISTS \"{}\"", name), [])?;
+        conn.execute(
+            "DELETE FROM _applied_indexes WHERE index_name = ?1",
+            rusqlite::params![name],
         )?;
     }
-    Ok(())
-}
 
-pub async fn commit_uniqueness(
-    batcher: &batching::WriteManager,
-    col_id: i64,
-    record_id: i64,
-    data: &Value,
-    schema: &CollectionSchema,
-) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    batcher
-        .execute(
-            "DELETE FROM _unique_values WHERE record_id = ?1".into(),
-            vec![record_id.into_val()],
-        )
-        .await
-        .map_err(|e| {
-            Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>
-        })?;
-
-    for (name, def) in &schema.fields {
-        if def.unique.unwrap_or(false)
-            && let Some(val) = data.get(name)
-            && !val.is_null()
-        {
-            let index_key = format!("{}-{}", col_id, def.uid);
-            let val_str = serialize_unique_val(val);
-            batcher
-                .execute(
-                    "INSERT INTO _unique_values (index_key, value, record_id) VALUES (?1, ?2, ?3)"
-                        .into(),
-                    vec![
-                        index_key.into_val(),
-                        val_str.into_val(),
-                        record_id.into_val(),
-                    ],
-                )
-                .await
-                .map_err(|e| {
-                    Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>
-                })?;
-        }
-    }
-
-    for (name, def) in &schema.relations {
-        if def.relation_type == crate::models::schema::RelationType::One
-            && let Some(val) = data.get(name)
-            && !val.is_null()
-        {
-            let index_key = format!("{}-{}", col_id, def.uid);
-            let val_str = serialize_unique_val(val);
-            batcher
-                .execute(
-                    "INSERT INTO _unique_values (index_key, value, record_id) VALUES (?1, ?2, ?3)"
-                        .into(),
-                    vec![
-                        index_key.into_val(),
-                        val_str.into_val(),
-                        record_id.into_val(),
-                    ],
-                )
-                .await
-                .map_err(|e| {
-                    Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>
-                })?;
-        }
-    }
-
-    for field_group in &schema.composite_unique {
-        let mut map: BTreeMap<String, String> = BTreeMap::new();
-        let mut missing = false;
-
-        for field_name in field_group {
-            let uid_opt = if let Some(def) = schema.fields.get(field_name) {
-                Some(def.uid.clone())
-            } else {
-                schema.relations.get(field_name).map(|rel| rel.uid.clone())
-            };
-
-            if let Some(uid) = uid_opt {
-                if let Some(val) = data.get(field_name) {
-                    if val.is_null() {
-                        missing = true;
-                        break;
-                    }
-                    map.insert(uid, serialize_unique_val(val));
-                } else {
-                    missing = true;
-                    break;
-                }
-            } else {
-                missing = true;
-                break;
-            }
-        }
-
-        if !missing {
-            let sorted_uids: Vec<&String> = map.keys().collect();
-            let sorted_vals: Vec<&String> = map.values().collect();
-
-            let index_key = format!(
-                "{}-{}",
-                col_id,
-                sorted_uids
-                    .iter()
-                    .map(|s| s.as_str())
-                    .collect::<Vec<&str>>()
-                    .join("-")
-            );
-            let value_str = sorted_vals
-                .iter()
-                .map(|s| s.as_str())
-                .collect::<Vec<&str>>()
-                .join(COMPOSITE_SEPARATOR);
-
-            batcher
-                .execute(
-                    "INSERT INTO _unique_values (index_key, value, record_id) VALUES (?1, ?2, ?3)"
-                        .into(),
-                    vec![
-                        index_key.into_val(),
-                        value_str.into_val(),
-                        record_id.into_val(),
-                    ],
-                )
-                .await
-                .map_err(|e| {
-                    Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>
-                })?;
-        }
-    }
-    Ok(())
-}
-
-pub fn sql_index_name(col_id: i64, field_uid: &str) -> String {
-    format!("idx_col_{}_{}", col_id, field_uid)
-}
-
-pub async fn reconcile_sql_indexes(
-    batcher: &batching::WriteManager,
-    col_id: i64,
-    new_schema: &CollectionSchema,
-    old_schema: Option<&CollectionSchema>,
-) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    // 1. Create SQL indexes for standard fields
-    for (name, def) in &new_schema.fields {
-        if def.sql_indexed {
-            let idx_name = sql_index_name(col_id, &def.uid);
-            let exists = old_schema
-                .map(|s| s.fields.get(name).map(|f| f.sql_indexed).unwrap_or(false))
-                .unwrap_or(false);
-
-            if !exists {
-                let sql = format!(
-                    "CREATE INDEX IF NOT EXISTS {} ON records (json_extract(data, '$.{}')) WHERE collection_id = {}",
-                    idx_name, name, col_id
-                );
-                batcher.execute(sql, vec![]).await.map_err(|e| {
-                    Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>
-                })?;
-            }
-        }
-    }
-
-    // --- ADD: Create SQL indexes for relation fields ---
-    for (name, def) in &new_schema.relations {
-        if def.sql_indexed {
-            let idx_name = sql_index_name(col_id, &def.uid);
-            let exists = old_schema
-                .map(|s| {
-                    s.relations
-                        .get(name)
-                        .map(|f| f.sql_indexed)
-                        .unwrap_or(false)
-                })
-                .unwrap_or(false);
-
-            if !exists {
-                let sql = format!(
-                    "CREATE INDEX IF NOT EXISTS {} ON records (json_extract(data, '$.{}')) WHERE collection_id = {}",
-                    idx_name, name, col_id
-                );
-                batcher.execute(sql, vec![]).await.map_err(|e| {
-                    Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>
-                })?;
-            }
-        }
-    }
-
-    // 2. Drop stale indexes
-    if let Some(old) = old_schema {
-        for (name, def) in &old.fields {
-            let should_drop = if let Some(new_def) = new_schema.fields.get(name) {
-                def.sql_indexed && !new_def.sql_indexed
-            } else {
-                def.sql_indexed
-            };
-
-            if should_drop {
-                let idx_name = sql_index_name(col_id, &def.uid);
-                let sql = format!("DROP INDEX IF EXISTS {}", idx_name);
-                batcher.execute(sql, vec![]).await.map_err(|e| {
-                    Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>
-                })?;
-            }
-        }
-
-        // --- ADD: Drop stale relation indexes ---
-        for (name, def) in &old.relations {
-            let should_drop = if let Some(new_def) = new_schema.relations.get(name) {
-                def.sql_indexed && !new_def.sql_indexed
-            } else {
-                def.sql_indexed
-            };
-
-            if should_drop {
-                let idx_name = sql_index_name(col_id, &def.uid);
-                let sql = format!("DROP INDEX IF EXISTS {}", idx_name);
-                batcher.execute(sql, vec![]).await.map_err(|e| {
-                    Box::new(std::io::Error::other(e)) as Box<dyn std::error::Error + Send + Sync>
-                })?;
-            }
-        }
+    for plan in change.create {
+        conn.execute_batch(&plan.create_sql)?;
+        conn.execute(
+            UPSERT_LEDGER,
+            rusqlite::params![plan.name, col_id, plan.kind, plan.fields],
+        )?;
     }
 
     Ok(())

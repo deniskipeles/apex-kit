@@ -115,6 +115,9 @@ pub enum AppError {
     InputValidation(validator::ValidationErrors),
     Unauthorized(String),
     Forbidden(String),
+    /// A write violated a SQLite UNIQUE index (field, relation or composite
+    /// constraint). Distinct from 500: the request itself is the problem.
+    Conflict(String),
     // --- NEW: DETAILED TEMPLATE RENDER ERROR ---
     RenderError {
         template: String,
@@ -135,6 +138,7 @@ impl IntoResponse for AppError {
             AppError::NotFound(m) => (StatusCode::NOT_FOUND, m, None),
             AppError::Forbidden(m) => (StatusCode::FORBIDDEN, m, None),
             AppError::Unauthorized(m) => (StatusCode::UNAUTHORIZED, m, None),
+            AppError::Conflict(m) => (StatusCode::CONFLICT, m, None),
             AppError::Validation(v) => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Schema Validation Failed".into(),
