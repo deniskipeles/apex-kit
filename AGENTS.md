@@ -61,6 +61,12 @@ verified until the run is green.
 [`.github/workflows/openhands-dev.yml`](.github/workflows/openhands-dev.yml) runs on pushes
 to `openhands/**` and `dev/**` (plus manual dispatch), on `ubuntu-latest` (4 vCPU / 16 GB).
 
+**Markdown-only pushes skip the pipeline** (`paths-ignore: '**/*.md'`): docs cannot change
+compiled behaviour, so there is nothing to verify. A push that mixes docs with code still
+runs, because GitHub skips only when every changed path is ignored. The trade-off is that a
+docs-only branch reports no checks, so never list this workflow as a *required* status check
+for markdown-only work — it would block the PR forever.
+
 | Job | Stage | Command | Status |
 | --- | --- | --- | --- |
 | `check` | 1 | `cargo fmt --all -- --check` | **hard gate** |
@@ -140,6 +146,7 @@ git add -A && git commit -m "<what changed>"
 git push -u origin openhands/<short-topic>
 
 gh run list --branch openhands/<short-topic> --limit 5
+# Nothing listed after a markdown-only push is correct: `paths-ignore` skipped it (§3).
 gh run watch <RUN_ID> --exit-status              # live, exits non-zero on failure
 
 gh run view <RUN_ID> --log-failed                # only the failing step
@@ -350,4 +357,5 @@ Rules for doc edits:
 5. **`docs/v0_1_0/` is frozen.** If a v0.1 claim is wrong, add a note in the current page
    instead of editing the snapshot.
 6. **Docs-only commits need no CI run.** Rust and the Python suite cannot be affected by
-   markdown; do not burn 25 minutes of Actions minutes to prove it.
+   markdown, and `paths-ignore` now enforces that: a markdown-only push produces no run at
+   all, so an empty `gh run list` after such a push is the expected result, not a failure.
