@@ -1,20 +1,47 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# ApexKit Admin Dashboard
 
-# Run and deploy your AI Studio app
+The React front end that ships inside the ApexKit binary. It is a single-page app served
+from `/_dashboard` by the Rust server, and it talks to the same origin through `/api`.
 
-This contains everything you need to run your app locally.
+**Stack:** React 19, Vite, TypeScript, Tailwind CSS, Zustand, Monaco Editor.
 
-View your app in AI Studio: https://ai.studio/apps/drive/11MnqyjXAKkY3Qdi44yrYrkfsyRmSnFgb
+## Local development
 
-## Run Locally
+```bash
+npm install
+npm run dev
+```
 
-**Prerequisites:**  Node.js
+The dev server proxies `/api` and `/uploads` to the backend. Point `VITE_API_URL` at a
+running instance (default `http://127.0.0.1:5000`) in `.env.local`:
 
+```env
+VITE_API_URL=http://127.0.0.1:5000
+GEMINI_API_KEY=your_key   # optional; baked into the client build for AI features
+```
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Checks
+
+Nothing in CI lints or type-checks this package, so these are your gate:
+
+```bash
+npm run lint          # eslint, --max-warnings 0
+npx tsc --noEmit      # types
+npm run format:check  # prettier
+npm run build         # vite build -> dist/
+```
+
+## Shipping the dashboard inside the binary
+
+The Rust server embeds `static/` with `rust-embed` and serves the dashboard from
+`static/dashboard`, so a production build has to be copied there:
+
+```bash
+npm run build
+mkdir -p ../static/dashboard
+cp -r dist/* ../static/dashboard/
+```
+
+The release workflow (`.github/workflows/build.yml`) performs the same copy. Note that the
+`openhands-dev.yml` pipeline does **not** rebuild the UI: it compiles and tests Rust against
+whatever `static/dashboard` is committed.

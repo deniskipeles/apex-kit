@@ -20,6 +20,7 @@ Read §1 and §2 before touching anything. Everything else is reference.
 11. [Troubleshooting](#11-troubleshooting)
 12. [Branch, commit, PR](#12-branch-commit-pr)
 13. [Repository layout](#13-repository-layout)
+14. [Documentation surface](#14-documentation-surface)
 
 ## 1. Hard rules
 
@@ -305,11 +306,48 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
 - `crates/apexkit-cli` — binary entry point (`apexkit`), `clap` CLI, default feature `onnx`.
 - `crates/apexkit-api` — Axum HTTP/gRPC server, GraphQL, OpenAPI; `build.rs` compiles
   `proto/replication.proto` with `protobuf-src`.
-- `crates/apexkit-core` — DB traits, scripting (rquickjs/Boa), Tantivy search, crypto, S3.
+- `crates/apexkit-core` — DB traits, scripting (rquickjs + Oxc), Tantivy search, crypto, S3.
 - `crates/apexkit-vector` — Candle + `ort` embedding/vector index.
 - `admin-ui/` (`apex-kit/admin-ui/*`) — React 19 + Vite + Tailwind dashboard; all checks run
-  locally (§6).
+  locally (§6); `dist/` is copied into `static/dashboard/` and embedded with `rust-embed`.
 - `apexkit_tools/test/pysuite/` — 127 pytest tests that boot a prebuilt binary (CI only, §7).
 - `.github/workflows/openhands-dev.yml` — the pipeline (§3).
 - `.github/workflows/cargo-fmt-patch.yml` — manual formatter that returns a patch (§4).
 - `.github/workflows/build.yml` — release builds on `v*` tags only. Not a debug tool.
+- `README.md`, `contributing.md`, `admin-ui/README.md`, `docs/usage/*`, `docs/sdk/*` — the
+  documentation surface (§14).
+- `docs/v0_1_0/` — frozen snapshot of the integer-ID release. Never edit it.
+
+## 14. Documentation surface
+
+Docs are part of the change, not an afterthought. When code moves, update the page that
+promises the old behaviour in the same commit.
+
+| Doc | Covers | Touch it when |
+| :--- | :--- | :--- |
+| `README.md` | product pitch, quickstart, API-doc endpoints, tests & CI | a user-visible feature, endpoint or workflow changes |
+| `contributing.md` | setup, branch strategy, coding guidelines, testing, PR checklist | the pipeline, formatting or test commands change |
+| `admin-ui/README.md` | dashboard dev loop, checks, `static/dashboard` embedding | frontend scripts or asset wiring change |
+| `docs/usage/*` | REST/GraphQL/realtime/storage/multi-tenancy/AI, per-framework guides | an API contract or documented behaviour changes |
+| `docs/sdk/*` | typed SDK reference (`apex.collection(...)` and friends) | an SDK method, option or operator changes |
+| `crates/apexkit-vector/guide.md` | vector crate internals and caveats | embedding models or the index change |
+| `hosting/README.md` | cloud/single-node hosting, backup/restore | deployment or lifecycle behaviour changes |
+| `AGENTS.md` (this file) | the CI loop, bug-class baseline, hard rules | the pipeline or the test baseline changes |
+
+Rules for doc edits:
+
+1. **Verify before you write.** Read the handler, the query builder or the test that proves
+   the claim. Do not document a route you have not seen registered in
+   `crates/apexkit-api/src/server/router.rs`, or an operator you have not seen in
+   `crates/apexkit-core/src/query/filter.rs`.
+2. **Endpoints live where the router mounts them.** Root docs endpoints are `/openapi.json`
+   (Scalar UI) and `/scalar-openapi.json` (raw JSON); the same pair is nested under
+   `/tenant/{tenant_id}/` and `/sandbox/{session_id}/`. System endpoints are `/healthz`,
+   `/version`, `/metrics`.
+3. **Prefer tables for endpoint and operator lists.** They stay readable in a diff and are
+   easy to check against the router.
+4. **No changelog prose in docs.** State current behaviour; the git history holds the rest.
+5. **`docs/v0_1_0/` is frozen.** If a v0.1 claim is wrong, add a note in the current page
+   instead of editing the snapshot.
+6. **Docs-only commits need no CI run.** Rust and the Python suite cannot be affected by
+   markdown; do not burn 25 minutes of Actions minutes to prove it.

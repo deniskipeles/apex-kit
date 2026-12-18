@@ -2,6 +2,13 @@
 
 Welcome to the ApexKit Admin Dashboard tour. This guide provides an overview of the features and capabilities available in the ApexKit management interface, serving as both a user-facing guide and a technical overview for developers.
 
+The dashboard is a React 19 + Vite single-page app served by the Rust binary at `/_dashboard`
+(deep links resolve client-side). It is developed separately from the server: see
+[`admin-ui/README.md`](../admin-ui/README.md) for the dev server and the `VITE_API_URL` override.
+`npm run build` emits `dist/`, which must be copied to `static/dashboard/` before compiling the
+Rust binary: `static/` is embedded with `rust-embed` at build time, so a binary built without
+that copy serves an empty dashboard. The release workflow does the copy for you.
+
 ## Table of Contents
 1. [Login](#login)
 2. [Main Dashboard](#main-dashboard)
@@ -83,7 +90,7 @@ A built-in file manager for handling uploads. Supports local storage or S3-compa
 ## 6. Serverless Scripting & Templates
 
 ### Scripts (Edge Functions)
-Write custom logic in JavaScript that runs natively in the Rust backend using the `boa_engine`. Access `$db`, `$http`, and `$ai` global objects.
+Write custom logic in JavaScript/TypeScript that runs natively in the Rust backend on the embedded QuickJS engine (`rquickjs`), with `.ts`/`.tsx` compiled in memory by Oxc. Scripts reach the platform through the `$db`, `$http`, `$files`, `$fs`, `$cache`, `$mail`, `$realtime`, `$ai`, `$wasm` and `$env` globals.
 
 ![Scripts](./screenshots/09_scripts.png)
 

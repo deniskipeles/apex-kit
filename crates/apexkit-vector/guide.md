@@ -227,6 +227,10 @@ substring check.
   checkpoint deviates, loading will fail with a clear "missing tensor" error, and
   `dump_tensor_names()` (in `models/gemma_embed.rs`, reused elsewhere) will print every key
   actually present in the checkpoint so you can diff and adjust.
-- No automated tests ship with this guide's code changes. Before trusting any of this in
-  production, run a basic sanity check: embed two semantically similar texts/images and two
-  unrelated ones, and confirm distances separate them the way you'd expect.
+- Automated coverage lives in `crates/apexkit-vector/tests/` (`config_test.rs`,
+  `index_test.rs`, `models_test.rs`, `vector_test.rs`) and runs in CI as part of
+  `cargo test --workspace`; it covers configuration parsing, HNSW insert/search ordering,
+  limits and collection isolation, but it does not download model weights. Before trusting
+  a new model in production, run a basic sanity check: embed two semantically similar
+  texts/images and two unrelated ones, and confirm the distances separate them the way you
+  would expect.

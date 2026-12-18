@@ -29,7 +29,19 @@ apexkit.exe --port 5000
 
 ## 2. Access the Admin Dashboard
 
-Once the server is running, open your browser and navigate to:
+Confirm the process is healthy before you open a browser:
+
+```bash
+curl -s http://localhost:5000/healthz
+curl -s http://localhost:5000/version
+```
+
+`/healthz` is a liveness probe: it returns `OK` as soon as the HTTP listener is up and does
+not touch the database, so treat a failure as "the process is gone", not "the storage is
+broken". `/version` reports the root, API, core and vector component versions, which is the
+fastest way to tell whether the binary you just downloaded is the one you meant to run.
+
+Then open your browser and navigate to:
 `http://localhost:5000/_dashboard`
 
 **Default Credentials:**
