@@ -240,7 +240,10 @@ fn multi_word_query_matches_on_any_token() {
 
     let hits = mgr.search(1, "zzzqqq banana", 10).unwrap();
     assert!(hits.contains(&2), "banana record should match: {hits:?}");
-    assert!(!hits.contains(&1), "apple record should not match: {hits:?}");
+    assert!(
+        !hits.contains(&1),
+        "apple record should not match: {hits:?}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

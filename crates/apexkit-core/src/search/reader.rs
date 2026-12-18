@@ -130,10 +130,8 @@ impl SearchManager {
                 for field in &text_fields {
                     let term = Term::from_field_text(*field, &stem);
                     let q = TermQuery::new(term, IndexRecordOption::WithFreqsAndPositions);
-                    field_clauses.push((
-                        Occur::Should,
-                        Box::new(BoostQuery::new(Box::new(q), 10.0)),
-                    ));
+                    field_clauses
+                        .push((Occur::Should, Box::new(BoostQuery::new(Box::new(q), 10.0))));
                 }
             }
 
