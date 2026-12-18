@@ -33,6 +33,52 @@ pub struct QuantumScheduler {
     state: Mutex<SchedulerState>,
 }
 
+/// How long a parked task waits for its next slot when the thread cannot be
+/// blocked safely. Generous compared to a 10ms quantum: only a degenerate
+/// runtime hits it.
+const PARK_DEADLINE: Duration = Duration::from_millis(50);
+
+/// Blocks the current thread until `rotate_next_task` hands this task a slot.
+///
+/// How to block depends on the executor underneath:
+/// - multi-thread runtime: `block_in_place`, so a sibling worker keeps serving
+///   HTTP while this script waits;
+/// - no runtime (plain thread, `spawn_blocking`): block directly, it is safe;
+/// - `current_thread` runtime: an unbounded wait would deadlock, because this
+///   thread is the executor that has to resume us. Wait with a deadline and
+///   return unscheduled. The caller restarts the slice timer, so CPU accounting
+///   and the hard budget still apply.
+fn park_until_scheduled(control: &TaskControl) {
+    fn take_slot(control: &TaskControl) {
+        let mut running = control.running.lock().unwrap();
+        while !*running {
+            running = control.condvar.wait(running).unwrap();
+        }
+        *running = false;
+    }
+
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(|| take_slot(control));
+        }
+        Err(_) => take_slot(control),
+        Ok(_) => {
+            let deadline = Instant::now() + PARK_DEADLINE;
+            let mut running = control.running.lock().unwrap();
+            while !*running {
+                let now = Instant::now();
+                if now >= deadline {
+                    break;
+                }
+                let remaining = deadline - now;
+                let (guard, _) = control.condvar.wait_timeout(running, remaining).unwrap();
+                running = guard;
+            }
+            *running = false;
+        }
+    }
+}
+
 impl QuantumScheduler {
     pub fn new() -> Self {
         Self {
@@ -139,17 +185,7 @@ impl QuantumScheduler {
 
             drop(state); // Release scheduler mutex while parked
 
-            // [CRITICAL FIX]: Wrap OS thread blocking in `block_in_place`.
-            // This prevents the Condvar from starving the Tokio Executor threads!
-            // Tokio will dynamically spin up a backup OS thread to serve the Admin Dashboard
-            // and other HTTP requests while this script waits in the round-robin queue.
-            tokio::task::block_in_place(|| {
-                let mut running = control.running.lock().unwrap();
-                while !*running {
-                    running = control.condvar.wait(running).unwrap();
-                }
-                *running = false; // Reset flag for next rotation
-            });
+            park_until_scheduled(&control);
 
             let mut state = self.state.lock().unwrap();
             if let Some(task) = state.tasks.get_mut(&task_id) {
@@ -237,5 +273,57 @@ impl QuantumGuard {
 impl Drop for QuantumGuard {
     fn drop(&mut self) {
         get_quantum_scheduler().unregister_task(self.task_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn fresh_control(running: bool) -> Arc<TaskControl> {
+        Arc::new(TaskControl {
+            running: Mutex::new(running),
+            condvar: Condvar::new(),
+        })
+    }
+
+    /// Regression: parking called `block_in_place` unconditionally, which panics with
+    /// "can call blocking only when running on the multi-threaded runtime". Tests use
+    /// `#[tokio::test]` (current_thread), and the scheduler is a process-wide singleton,
+    /// so a second script anywhere in the binary made this path panic intermittently.
+    #[tokio::test]
+    async fn parking_on_a_current_thread_runtime_does_not_panic() {
+        let control = fresh_control(false);
+        let start = Instant::now();
+        park_until_scheduled(&control);
+        assert!(
+            start.elapsed() >= Duration::from_millis(40),
+            "an unscheduled task waits out the deadline, got {:?}",
+            start.elapsed()
+        );
+    }
+
+    #[tokio::test]
+    async fn parking_returns_at_once_when_the_slot_is_already_free() {
+        let control = fresh_control(true);
+        let start = Instant::now();
+        park_until_scheduled(&control);
+        assert!(start.elapsed() < PARK_DEADLINE);
+        assert!(!*control.running.lock().unwrap(), "the slot token is consumed");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn parking_wakes_when_rotation_hands_over_the_slot() {
+        let control = fresh_control(false);
+        let notifier = Arc::clone(&control);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            *notifier.running.lock().unwrap() = true;
+            notifier.condvar.notify_one();
+        });
+
+        park_until_scheduled(&control);
+        assert!(!*control.running.lock().unwrap(), "slot token consumed on wake");
     }
 }
