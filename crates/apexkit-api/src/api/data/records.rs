@@ -320,13 +320,6 @@ fn inject_auto_fields(
     }
 }
 
-#[utoipa::path(
-    post,
-    path = "/api/v1/collections/{id}/records",
-    request_body = apexkit_core::models::Record,
-    params(IdPath),
-    responses((status = 201, body = RecordResponse))
-)]
 /// SQLite reports constraint failures as plain text; turn the two that users can
 /// actually trigger into 409/400 instead of a 500.
 fn map_write_error(e: &(dyn std::error::Error + Send + Sync)) -> AppError {
@@ -342,6 +335,13 @@ fn map_write_error(e: &(dyn std::error::Error + Send + Sync)) -> AppError {
     }
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/collections/{id}/records",
+    request_body = apexkit_core::models::Record,
+    params(IdPath),
+    responses((status = 201, body = RecordResponse))
+)]
 pub async fn create_record(
     BaseUrl(base_url): BaseUrl,
     auth: Option<Extension<Claims>>,
