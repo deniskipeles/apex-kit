@@ -119,8 +119,17 @@ async fn record_writes_maintain_relation_rows() {
         vec![("author".to_string(), authors, grace)]
     );
 
-    // Dropping the field removes the row.
+    // Updates merge into the stored payload, so omitting the field keeps the
+    // link: only an explicit null (or 0) clears it.
     db.update_record(books, book, &json!({ "title": "B" }))
+        .await
+        .unwrap();
+    assert_eq!(
+        relations_of(&conn, books, book),
+        vec![("author".to_string(), authors, grace)]
+    );
+
+    db.update_record(books, book, &json!({ "author": null }))
         .await
         .unwrap();
     assert!(relations_of(&conn, books, book).is_empty());

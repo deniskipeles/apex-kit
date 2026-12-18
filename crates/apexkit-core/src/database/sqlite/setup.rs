@@ -287,6 +287,10 @@ fn migrate_relations_table(conn: &Connection) -> Result<()> {
         return Ok(());
     }
 
+    // Renaming a table re-parses every trigger in the schema, and the relation
+    // triggers reference `_relations`, which is absent mid-rebuild.
+    drop_relation_triggers(conn)?;
+
     let copy = if columns.is_empty() {
         ""
     } else {
@@ -317,14 +321,20 @@ fn migrate_relations_table(conn: &Connection) -> Result<()> {
 /// The triggers read the relation targets from `_relation_fields` rather than
 /// from the collection schema, so they stay correct for any schema shape. Array
 /// valued relation fields are not expanded: validation rejects them.
-fn install_relation_triggers(conn: &Connection) -> Result<()> {
+fn drop_relation_triggers(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "DROP TRIGGER IF EXISTS trg_relations_on_insert;
          DROP TRIGGER IF EXISTS trg_relations_on_update;
          DROP TRIGGER IF EXISTS trg_relations_on_delete;
-         DROP TRIGGER IF EXISTS trg_collection_cascade;
+         DROP TRIGGER IF EXISTS trg_collection_cascade;",
+    )?;
+    Ok(())
+}
 
-         CREATE TRIGGER trg_relations_on_insert AFTER INSERT ON records
+fn install_relation_triggers(conn: &Connection) -> Result<()> {
+    drop_relation_triggers(conn)?;
+    conn.execute_batch(
+        "CREATE TRIGGER trg_relations_on_insert AFTER INSERT ON records
          BEGIN
              INSERT OR IGNORE INTO _relations
                  (origin_col_id, origin_rec_id, rel_name, target_col_id, target_rec_id)
