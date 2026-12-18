@@ -1,3 +1,4 @@
+use crate::database::models::schema::CollectionSchema;
 use crate::database::traits::VectorProvider;
 use crate::models::ChangesetEvent;
 use crate::search::SearchManager;
@@ -244,15 +245,61 @@ pub fn setup_data(conn: &Connection) -> Result<()> {
     // [FIX] Unique constraint to prevent duplicate relationship links
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_relations_unique ON _relations(origin_col_id, origin_rec_id, target_col_id, target_rec_id, rel_name)", [])?;
 
-    conn.execute("CREATE TABLE IF NOT EXISTS _unique_values (index_key TEXT NOT NULL, value TEXT NOT NULL, record_id INTEGER NOT NULL, PRIMARY KEY (index_key, value))", [])?;
+    // Uniqueness is enforced by SQLite partial expression indexes on `records`
+    // (see `reconcile_indexes_sync`); the old side table is gone.
+    conn.execute("DROP TABLE IF EXISTS _unique_values", [])?;
+
+    // Ledger of the schema-managed indexes that actually exist, so a rename or a
+    // dropped constraint can find and remove its index again.
     conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_unique_lookup ON _unique_values(index_key, value)",
+        "CREATE TABLE IF NOT EXISTS _applied_indexes (
+            index_name    TEXT PRIMARY KEY,
+            collection_id INTEGER NOT NULL,
+            kind          TEXT NOT NULL,
+            fields        TEXT NOT NULL
+        )",
         [],
     )?;
     conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_unique_record ON _unique_values(record_id)",
+        "CREATE INDEX IF NOT EXISTS idx_applied_indexes_collection ON _applied_indexes(collection_id)",
         [],
     )?;
+
+    backfill_collection_indexes(conn)?;
+    Ok(())
+}
+
+/// Build the indexes each existing collection's schema asks for.
+///
+/// Runs on every boot, but `reconcile_indexes_sync` skips collections whose
+/// ledger already matches the schema, so the steady-state cost is one query per
+/// collection. Failures are logged, never fatal: a collection whose data already
+/// violates a new UNIQUE constraint must not stop the server from booting.
+fn backfill_collection_indexes(conn: &Connection) -> Result<()> {
+    let mut collections: Vec<(i64, Option<String>)> = Vec::new();
+    {
+        let mut stmt = conn.prepare("SELECT id, schema FROM collections")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            collections.push((row.get(0)?, row.get(1)?));
+        }
+    }
+
+    for (col_id, schema_json) in collections {
+        let Some(schema_json) = schema_json else {
+            continue;
+        };
+        let Ok(schema) = serde_json::from_str::<CollectionSchema>(&schema_json) else {
+            continue;
+        };
+        if let Err(e) = super::utils::reconcile_indexes_sync(conn, col_id, &schema) {
+            tracing::warn!(
+                "Could not reconcile SQL indexes for collection {}: {}",
+                col_id,
+                e
+            );
+        }
+    }
     Ok(())
 }
 

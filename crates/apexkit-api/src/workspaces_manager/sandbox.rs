@@ -620,6 +620,14 @@ impl SandboxManager {
         let vec = rusqlite::Connection::open(format!("{}/vectors.db", sandbox_dir))
             .map_err(|e| e.to_string())?;
 
+        // Sandboxes created before the index ledger existed still need it, and
+        // PRAGMAs are per connection. Both calls are idempotent.
+        for conn in [&core, &data, &log, &sys, &vec] {
+            apexkit_core::database::sqlite::setup::apply_pragmas(conn)
+                .map_err(|e| e.to_string())?;
+        }
+        apexkit_core::database::sqlite::setup::setup_data(&data).map_err(|e| e.to_string())?;
+
         // Pass raw connections to ApexKit::new
         // 1: path, 2: core, 3: data, 4: log, 5: sys, 6: vec,
         // 7: vector_provider, 8: forwarder, 9: event_tx, 10: scope

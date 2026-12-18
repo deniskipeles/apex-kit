@@ -320,6 +320,21 @@ fn inject_auto_fields(
     }
 }
 
+/// SQLite reports constraint failures as plain text; turn the two that users can
+/// actually trigger into 409/400 instead of a 500.
+fn map_write_error(e: &(dyn std::error::Error + Send + Sync)) -> AppError {
+    let msg = e.to_string();
+    if msg.contains("UNIQUE constraint failed") || msg.contains("Unique constraint violation") {
+        AppError::Conflict(
+            "Unique constraint violation: this value or combination already exists.".into(),
+        )
+    } else if msg.contains("FOREIGN KEY constraint failed") {
+        AppError::JsonError("Referenced record or collection does not exist.".into())
+    } else {
+        AppError::UnknownError(msg)
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/collections/{id}/records",
@@ -400,7 +415,7 @@ pub async fn create_record(
     let rid = db
         .create_record(col.id, &data_to_save)
         .await
-        .map_err(|e| AppError::UnknownError(e.to_string()))?;
+        .map_err(|e| map_write_error(e.as_ref()))?;
 
     // --- [NEW] AUTO RE-INDEX OSE ON MILESTONES ---
     if let Some(schema) = &col.schema
@@ -593,7 +608,7 @@ pub async fn update_record(
     let r = db
         .update_record(col.id, path.record_id, &data_updates)
         .await
-        .map_err(|e| AppError::UnknownError(e.to_string()))?;
+        .map_err(|e| map_write_error(e.as_ref()))?;
 
     // [LOG]
     let meta = extract_log_meta(
