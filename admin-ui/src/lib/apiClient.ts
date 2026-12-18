@@ -1,6 +1,11 @@
 import { APEX_TOKEN } from '../constants';
 import {
   Collection,
+  CollectionRules,
+  ConfigItem,
+  FieldType,
+  S3Config,
+  SchemaField,
   AppRecord,
   SystemLog,
   AuthUser,
@@ -13,15 +18,16 @@ import {
   ApiKey,
   SiteFile,
   Tenant,
-  SandboxMetadata,
   UpgradeResponse,
   RollbackItem,
+  DashboardData,
+  AppDetails,
 } from '../types';
 import { ApexKit as PowerBase, ApexKitRealtimeWSClient as ApexKitRealtime } from './sdk';
 
 // Initialize SDK
-const apiUrl = (import.meta as any).env.DEV
-  ? (import.meta as any).env.VITE_API_URL?.trim() || 'http://127.0.0.1:5000'
+const apiUrl = import.meta.env.DEV
+  ? import.meta.env.VITE_API_URL?.trim() || 'http://127.0.0.1:5000'
   : (typeof window !== 'undefined' ? window.origin : 'http://127.0.0.1:5000').trim();
 
 const basePb = new PowerBase(apiUrl);
@@ -116,20 +122,70 @@ const downloadBlob = (blob: Blob, filename: string) => {
   window.URL.revokeObjectURL(url);
 };
 
-const transformCollection = (col: any): Collection => {
-  if (!col) return col;
+// Wire shape of the collection payload, before it is flattened into SchemaField[].
+interface SdkFieldDefinition {
+  type?: string;
+  required?: boolean;
+  unique?: boolean;
+  ose_indexed?: boolean;
+  sql_indexed?: boolean;
+  auto?: boolean;
+  default?: unknown;
+  uid?: string;
+  position?: number;
+  vectorize?: boolean;
+  min?: number | null;
+  max?: number | null;
+  min_length?: number | null;
+  max_length?: number | null;
+  pattern?: string | null;
+  options?: string[];
+  mime_types?: string[];
+  max_size?: number | null;
+  dimension?: number | null;
+  relation_to?: string;
+  cascade_on_target_delete?: boolean;
+}
 
-  let schemaArray: any[] = [];
+interface SdkRelationDefinition {
+  target_collection?: string;
+  relation_type?: 'one' | 'many';
+  required?: boolean;
+  sql_indexed?: boolean;
+  ose_indexed?: boolean;
+  vectorize?: boolean;
+  dimension?: number | null;
+  position?: number;
+  uid?: string;
+  cascade_on_target_delete?: boolean;
+}
+
+interface SdkCollectionPayload {
+  id: string | number;
+  name: string;
+  type?: Collection['type'];
+  schema?: {
+    fields?: Record<string, SdkFieldDefinition>;
+    relations?: Record<string, SdkRelationDefinition>;
+    policies?: CollectionRules;
+    field_history?: Record<string, string[]>;
+    composite_unique?: string[];
+  };
+}
+
+const transformCollection = (payload: unknown): Collection => {
+  const col = payload as SdkCollectionPayload;
+  let schemaArray: SchemaField[] = [];
 
   if (col.schema && col.schema.fields) {
-    schemaArray = Object.entries(col.schema.fields).map(([name, def]: [string, any]) => {
+    schemaArray = Object.entries(col.schema.fields).map(([name, def]) => {
       let uiType = def.type;
       if (uiType === 'boolean') uiType = 'bool';
 
       return {
         name,
-        type: uiType,
-        required: def.required,
+        type: uiType as FieldType,
+        required: def.required ?? false,
         unique: def.unique,
         ose_indexed: def.ose_indexed,
         sql_indexed: def.sql_indexed,
@@ -154,7 +210,7 @@ const transformCollection = (col: any): Collection => {
   }
 
   if (col.schema && col.schema.relations) {
-    Object.entries(col.schema.relations).forEach(([name, def]: [string, any]) => {
+    Object.entries(col.schema.relations).forEach(([name, def]) => {
       schemaArray.push({
         name,
         type: 'relation',
@@ -184,7 +240,8 @@ const transformCollection = (col: any): Collection => {
     delete: 'admin',
   };
   const fieldHistory = col.schema?.field_history || {};
-  const compositeUnique = col.schema?.composite_unique || [];
+  // The SDK declares composite_unique as string[], but the API returns field groups.
+  const compositeUnique = (col.schema?.composite_unique ?? []) as unknown as string[][];
 
   return {
     id: col.id.toString(),
@@ -199,12 +256,23 @@ const transformCollection = (col: any): Collection => {
   };
 };
 
+const readVisibility = (script: unknown): Script['visibility'] =>
+  (script as { visibility?: string }).visibility === 'public' ? 'public' : 'private';
+
 const isSearchableType = (type: string): boolean => {
   return ['string', 'text', 'email', 'url', 'select'].includes(type);
 };
 
-const transformToBackendSchema = (data: Partial<Collection>) => {
-  const schema: any = {
+interface BackendSchemaPayload {
+  fields: Record<string, SdkFieldDefinition>;
+  relations: Record<string, SdkRelationDefinition>;
+  policies: CollectionRules;
+  field_history: Record<string, string[]>;
+  composite_unique: string[][];
+}
+
+const transformToBackendSchema = (data: Partial<Collection>): BackendSchemaPayload => {
+  const schema: BackendSchemaPayload = {
     fields: {},
     relations: {},
     policies: data.rules || {},
@@ -232,7 +300,7 @@ const transformToBackendSchema = (data: Partial<Collection>) => {
         };
         return;
       }
-      const backendField: any = {
+      const backendField: SdkFieldDefinition = {
         type: field.type,
         required: field.required,
         unique: field.unique,
@@ -277,15 +345,15 @@ export const apiClient = {
     if (!html) return '';
     return html.replace(/<[^>]*>?/gm, '');
   },
-  getAdminDashboardStats: pb.admins.getDashboardStats,
+  getAdminDashboardStats: async (): Promise<DashboardData> => pb.admins.getDashboardStats(),
   searchVector: (
     collectionId: string | number,
     field: string,
     vector: Array<number>,
     limit?: number
-  ) => pb.collection(collectionId).searchVectorWithVector(field, vector, { limit }),
+  ) => pb.collection(String(collectionId)).searchVectorWithVector(field, vector, { limit }),
   searchTextVector: (collectionId: string | number, queryText: string, limit?: number) =>
-    pb.collection(collectionId).searchVectorWithText(queryText, { limit }),
+    pb.collection(String(collectionId)).searchVectorWithText(queryText, { limit }),
   reIndex: async (collectionId?: string) => {
     const res = await pb.admins.reIndex(collectionId);
     return res;
@@ -316,7 +384,7 @@ export const apiClient = {
   keys: {
     list: async (): Promise<ApiKey[]> => {
       const res = await pb.admins.listApiKeys();
-      return res.map((k: any) => ({
+      return res.map((k) => ({
         id: k.id.toString(),
         name: k.name,
         tenant_id: k.tenant_id || 'root',
@@ -383,10 +451,10 @@ export const apiClient = {
   root: {
     createTenant: (id: string) => basePb.admins.createTenant(id),
     deleteTenant: (id: string) => pb.admins.deleteTenant(id),
-    updateTenant: (id: string, data: any) => pb.admins.updateTenant(id, data),
+    updateTenant: (id: string, data: unknown) => pb.admins.updateTenant(id, data),
     listTenants: async (): Promise<Tenant[]> => {
       const res = await basePb.admins.listTenants();
-      return (res || []).map((t: any) => ({
+      return (res || []).map((t) => ({
         id: t.id,
         name: t.name,
         status: t.status,
@@ -473,7 +541,7 @@ export const apiClient = {
       return await rawFetchWithBody('/admin/system/upgrade', formData);
     },
     remoteUpgrade: async (url: string, sha256?: string): Promise<UpgradeResponse> => {
-      let baseUrl = apiUrl;
+      const baseUrl = apiUrl;
       const token = localStorage.getItem(APEX_TOKEN);
       const res = await fetch(`${baseUrl}/api/v1/admin/system/upgrade/remote`, {
         method: 'POST',
@@ -490,7 +558,7 @@ export const apiClient = {
       return await res.json();
     },
     rollback: async (name: string): Promise<UpgradeResponse> => {
-      let baseUrl = apiUrl;
+      const baseUrl = apiUrl;
       const token = localStorage.getItem(APEX_TOKEN);
       const res = await fetch(
         `${baseUrl}/api/v1/admin/system/upgrade/rollback/${encodeURIComponent(name)}`,
@@ -506,7 +574,7 @@ export const apiClient = {
       return await res.json();
     },
     deleteRollback: async (name: string): Promise<void> => {
-      let baseUrl = apiUrl;
+      const baseUrl = apiUrl;
       const token = localStorage.getItem(APEX_TOKEN);
       const res = await fetch(
         `${baseUrl}/api/v1/admin/system/upgrade/rollbacks/${encodeURIComponent(name)}`,
@@ -573,7 +641,7 @@ export const apiClient = {
           sort: '',
           filter: search,
         });
-        const items = res.items.map((u: any) => ({
+        const items = res.items.map((u) => ({
           id: u.id.toString(),
           email: u.email,
           role: u.role,
@@ -619,7 +687,7 @@ export const apiClient = {
   },
 
   configs: {
-    list: async (): Promise<any[]> => await pb.admins.listConfigs(),
+    list: async (): Promise<ConfigItem[]> => await pb.admins.listConfigs(),
     set: async (key: string, value: string, encrypt: boolean = false) =>
       await pb.admins.setConfig(key, value, encrypt),
     delete: async (key: string) => await pb.admins.deleteConfig(key),
@@ -659,7 +727,13 @@ export const apiClient = {
       return transformCollection(res);
     },
     update: async (id: string, data: Partial<Collection>): Promise<Collection> => {
-      const payload: any = { name: data.name };
+      const payload: {
+        name?: string;
+        schema?: BackendSchemaPayload;
+        policies?: CollectionRules;
+        composite_unique?: string[][];
+        field_history?: Record<string, string[]>;
+      } = { name: data.name };
       if (data.schema || data.rules) {
         payload.schema = transformToBackendSchema(data);
       }
@@ -702,7 +776,7 @@ export const apiClient = {
       filter = {},
       sort = '-id'
     ): Promise<{ items: AppRecord[]; totalItems: number }> => {
-      const result = await pb.collection(collectionId).list({
+      const result = await pb.collection(String(collectionId)).list({
         page,
         per_page: perPage,
         expand: expand,
@@ -710,7 +784,7 @@ export const apiClient = {
         sort: sort,
       });
 
-      const formattedItems = result.items.map((item: any) => ({
+      const formattedItems = result.items.map((item) => ({
         id: item.id.toString(),
         collectionId,
         collectionName: 'unknown',
@@ -731,7 +805,7 @@ export const apiClient = {
     ): Promise<InstantResult[]> => {
       if (!query) return [];
       try {
-        return await pb.collection(collectionId).searchRecordsInstantlyWithOSE(query);
+        return await pb.collection(String(collectionId)).searchRecordsInstantlyWithOSE(query);
       } catch (e) {
         console.error('Instant search failed', e);
         return [];
@@ -740,12 +814,14 @@ export const apiClient = {
     recordsSearchOSE: async (
       collectionId: string | number,
       query: string,
-      options?: Record<string, any>
+      options?: Record<string, unknown>
     ): Promise<InstantResult[]> => {
       if (!query) return [];
       try {
-        const result = await pb.collection(collectionId).searchRecordsWithOSE(query, options);
-        return result.items.map((item: any) => ({
+        const result = await pb
+          .collection(String(collectionId))
+          .searchRecordsWithOSE(query, options);
+        return result.items.map((item) => ({
           id: item.id.toString(),
           collectionId,
           collectionName: 'unknown',
@@ -762,12 +838,14 @@ export const apiClient = {
     // [RENAMED] Matches the new SDK dynamic query engine
     searchRecordsWithSQLQueryEngine: async (
       collectionId: string | number,
-      query: any
+      query: Record<string, unknown>
     ): Promise<InstantResult[]> => {
       if (!query) return [];
       try {
-        const result = await pb.collection(collectionId).searchRecordsWithSQLQueryEngine(query);
-        return result.map((item: any) => ({
+        const result = await pb
+          .collection(String(collectionId))
+          .searchRecordsWithSQLQueryEngine(query);
+        return result.map((item) => ({
           id: item.id.toString(),
           collectionId,
           collectionName: 'unknown',
@@ -781,8 +859,8 @@ export const apiClient = {
         return [];
       }
     },
-    create: async (collectionId: string, data: any): Promise<AppRecord> => {
-      const res = await pb.collection(collectionId).create(data);
+    create: async (collectionId: string, data: Record<string, unknown>): Promise<AppRecord> => {
+      const res = await pb.collection(String(collectionId)).create(data);
       return {
         id: res.id.toString(),
         collectionId,
@@ -792,8 +870,12 @@ export const apiClient = {
         ...res.data,
       };
     },
-    update: async (collectionId: string, id: string, data: any): Promise<AppRecord> => {
-      const res = await pb.collection(collectionId).update(id, data);
+    update: async (
+      collectionId: string,
+      id: string,
+      data: Record<string, unknown>
+    ): Promise<AppRecord> => {
+      const res = await pb.collection(String(collectionId)).update(id, data);
       return {
         id: res.id.toString(),
         collectionId,
@@ -804,7 +886,7 @@ export const apiClient = {
       };
     },
     getOne: async (collectionId: string, recordId: string, expand = ''): Promise<AppRecord> => {
-      const res = await pb.collection(collectionId).get(recordId, { expand: expand });
+      const res = await pb.collection(String(collectionId)).get(recordId, { expand: expand });
       return {
         id: res.id.toString(),
         collectionId,
@@ -816,39 +898,41 @@ export const apiClient = {
       };
     },
     delete: async (collectionId: string, recordId: string): Promise<void> => {
-      return await pb.collection(collectionId).delete(recordId);
+      return await pb.collection(String(collectionId)).delete(recordId);
     },
     searchVectorWithText: async (
       collectionId: string | number,
       query: string,
-      options: Record<string, any> = { limit: 10 }
+      options: Record<string, unknown> = { limit: 10 }
     ) => {
-      return await pb.collection(collectionId).searchVectorWithText(query, options);
+      return await pb.collection(String(collectionId)).searchVectorWithText(query, options);
     },
     searchVectorWithVector: async (
       collectionId: string,
       field: string,
       vector: number[],
-      options: Record<string, any> = { limit: 10 }
+      options: Record<string, unknown> = { limit: 10 }
     ) => {
-      return await pb.collection(collectionId).searchVectorWithVector(field, vector, options);
+      return await pb
+        .collection(String(collectionId))
+        .searchVectorWithVector(field, vector, options);
     },
     searchImageVectorWithImage: async (
       collectionId: string | number,
       imageData: string,
       limit = 10
     ) => {
-      return await pb.collection(collectionId).searchImageVectorWithImage(imageData, limit);
+      return await pb.collection(String(collectionId)).searchImageVectorWithImage(imageData, limit);
     },
     searchImageVectorWithText: async (
       collectionId: string | number,
       queryText: string,
       limit = 10
     ) => {
-      return await pb.collection(collectionId).searchImageVectorWithText(queryText, limit);
+      return await pb.collection(String(collectionId)).searchImageVectorWithText(queryText, limit);
     },
     getVector: async (collectionId: string, recordId: number | string) => {
-      return await pb.collection(collectionId).getVector(recordId);
+      return await pb.collection(String(collectionId)).getVector(recordId);
     },
     importData: async (collectionName: string, file: File) => {
       const res = await pb.admins.importData(collectionName, file);
@@ -880,10 +964,10 @@ export const apiClient = {
     if (!res.ok) {
       throw new Error(`Failed to fetch app details from ${pb.baseUrl}/app-details`);
     }
-    return await res.json();
+    return (await res.json()) as AppDetails;
   },
 
-  testS3Connection: async (config: any) => {
+  testS3Connection: async (config: S3Config) => {
     const payload = {
       bucket: config.bucket,
       region: config.region,
@@ -918,7 +1002,10 @@ export const apiClient = {
             updated: f.created_at,
           }))
         );
-        return { items, totalItems: res.total || items.length };
+        // The SDK has no server-side file search, so this filters the current page.
+        const needle = search.trim().toLowerCase();
+        const matches = needle ? items.filter((f) => f.name.toLowerCase().includes(needle)) : items;
+        return { items: matches, totalItems: res.total || items.length };
       } catch (e) {
         console.error('File list error', e);
         return { items: [], totalItems: 0 };
@@ -945,7 +1032,11 @@ export const apiClient = {
     resolveOrphans: async (action: 'flush_storage' | 'register_storage' | 'flush_db') => {
       return await pb.files.resolveOrphans(action);
     },
-    getFileUrl: (filename: string) => pb.files.getFileUrl(filename),
+    getFileUrl: (filename: string): string => {
+      // The SDK returns a promise only for signed URLs, which we never request.
+      const url = pb.files.getFileUrl(filename);
+      return typeof url === 'string' ? url : '';
+    },
   },
 
   scripts: {
@@ -960,10 +1051,11 @@ export const apiClient = {
       // Fallback for older server versions returning array directly
       if (Array.isArray(res)) {
         return {
-          local: res.map((s: any) => ({
+          local: res.map((s) => ({
             ...s,
             id: s.id.toString(),
             target_collection: s.target_collection || '',
+            visibility: readVisibility(s),
           })),
           shared: [],
           root_total: 0,
@@ -972,16 +1064,18 @@ export const apiClient = {
       }
 
       // Map new compound response
-      const local = (res.local || []).map((s: any) => ({
+      const local = (res.local || []).map((s) => ({
         ...s,
         id: s.id.toString(),
         target_collection: s.target_collection || '',
+        visibility: readVisibility(s),
       }));
 
-      const shared = (res.shared || []).map((s: any) => ({
+      const shared = (res.shared || []).map((s) => ({
         ...s,
         id: s.id.toString(),
         target_collection: s.target_collection || '',
+        visibility: readVisibility(s),
         isShared: true, // Flag to disable editing in UI
       }));
 
@@ -994,13 +1088,13 @@ export const apiClient = {
     },
     create: async (data: Partial<Script>): Promise<Script> => {
       // FIX 5: Cast Partial<Script> to any to satisfy Omit type in SDK
-      const res = await pb.scripts.create(data as any);
+      const res = await pb.scripts.create(data);
       return { ...data, id: res.id } as Script;
     },
     delete: async (id: string): Promise<void> => {
       await pb.scripts.delete(id);
     },
-    run: async (name: string, variables: any): Promise<any> => {
+    run: async (name: string, variables: Record<string, unknown>): Promise<unknown> => {
       return await pb.scripts.run(name, variables);
     },
     export: async (format: 'json' | 'txt' = 'json') => {
@@ -1026,18 +1120,19 @@ export const apiClient = {
   templates: {
     list: async (): Promise<Template[]> => {
       const res = await pb.templates.list();
-      return res.map((t: any) => ({
+      return res.map((t) => ({
         ...t,
         id: t.id.toString(),
         script_id: t.script_id ? t.script_id.toString() : null,
+        created_at: (t as { created_at?: string }).created_at ?? new Date().toISOString(),
       }));
     },
     create: async (data: Partial<Template>) => {
       // FIX 6: Cast Partial<Template> to any
-      await pb.templates.create(data as any);
+      await pb.templates.create(data);
     },
     update: async (id: string, data: Partial<Template>) => {
-      await pb.templates.update(id, data as any);
+      await pb.templates.update(id, data);
     },
     delete: async (id: string) => {
       await pb.templates.delete(id);
@@ -1065,7 +1160,7 @@ export const apiClient = {
   ai: {
     getActions: async (): Promise<AiAction[]> => {
       const res = await pb.ai.getActions();
-      return res.map((a: any) => ({
+      return res.map((a) => ({
         ...a,
         id: a.id.toString(),
         system_prompt: a.system_prompt || '',
@@ -1118,7 +1213,7 @@ export const apiClient = {
       try {
         const res = await pb.logs.list(page, perPage, level, source, search, type);
         return {
-          items: res.items.map((l: any) => ({
+          items: res.items.map((l) => ({
             id: l.id.toString(),
             level: l.level,
             message: l.message,

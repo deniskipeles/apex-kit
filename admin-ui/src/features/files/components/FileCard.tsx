@@ -1,5 +1,5 @@
 import React from 'react';
-import { MoreVertical, Download, Trash2, Copy } from 'lucide-react';
+import { MoreVertical } from 'lucide-react';
 import { FileThumbnail } from '../../../components/media/FileThumbnail';
 import { formatFileSize } from '../../../lib/formatters';
 import { StoredFile } from '../../../types';

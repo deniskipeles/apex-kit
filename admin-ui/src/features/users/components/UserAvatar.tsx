@@ -1,15 +1,15 @@
 import React from 'react';
-import { AdminUser } from '../../../types';
+import { AuthUser } from '../../../types';
 
 interface UserAvatarProps {
-  user: AdminUser;
+  user: AuthUser;
   className?: string;
 }
 
 export const UserAvatar = ({ user, className }: UserAvatarProps) => {
   const initials = user.email
     .split('@')[0]
-    .split(/[\._-]/)
+    .split(/[-._]/)
     .map((n) => n[0])
     .slice(0, 2)
     .join('')

@@ -2,10 +2,12 @@ import React, { useRef } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { Button } from './ui/Elements';
 import { useToast } from './feedback/Toast';
+import { errorMessage } from '../lib/errors';
+import type { ScriptImportResult } from '../types';
 
 interface Props {
   onExport: (format: 'json' | 'txt') => Promise<void>;
-  onImport: (file: File) => Promise<any>;
+  onImport: (file: File) => Promise<ScriptImportResult>;
 }
 
 export const ImportExportToolbar = ({ onExport, onImport }: Props) => {
@@ -23,8 +25,8 @@ export const ImportExportToolbar = ({ onExport, onImport }: Props) => {
       toast(`Imported: ${res.created} created, ${res.updated} updated`, 'success');
       if (res.errors?.length) toast('Some items failed to import', 'warning');
       setTimeout(() => window.location.reload(), 1000); // Simple refresh
-    } catch (err: any) {
-      toast(err.message, 'error');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
     }
 
     e.target.value = ''; // Reset

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Sparkles,
-  Play,
   Database,
   RefreshCw,
   X,
@@ -18,7 +17,7 @@ import {
   Rocket,
   Maximize2,
 } from 'lucide-react';
-import { Button, Input, Select, Badge, Textarea } from '../../../components/ui/Elements';
+import { Button, Select, Badge, Textarea } from '../../../components/ui/Elements';
 import { architectService } from '../services/architectService';
 import { templatesService } from '../../templates/services/templatesService';
 import { collectionsService } from '../../collections/services/collectionsService';
@@ -28,7 +27,10 @@ import { APP_CONFIG } from '../../../config/app.config';
 import { AI_MODELS, DEFAULT_AI_MODEL } from '../../../config/ai-models';
 import { Overlay } from '../../../components/overlay/Overlay';
 import { apiClient } from '../../../lib/apiClient';
+import type { Collection, Template } from '../../../types';
 import { AiSession, ChatMessage, Script } from '@/src/types';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 interface SandboxAiToolbarProps {
   sessionId: string;
@@ -43,8 +45,8 @@ export const SandboxAiToolbar = ({ sessionId }: SandboxAiToolbarProps) => {
   const [isApplying, setIsApplying] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  const [templates, setTemplates] = useState<any[]>([]);
-  const [collections, setCollections] = useState<any[]>([]);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [scripts, setScripts] = useState<{
     local: Script[];
     shared: Script[];
@@ -111,8 +113,8 @@ export const SandboxAiToolbar = ({ sessionId }: SandboxAiToolbarProps) => {
       } else if (updated.last_error) {
         toast('AI encountered an error. Check chat.', 'error');
       }
-    } catch (e: any) {
-      toast(e.message, 'error');
+    } catch (e) {
+      toast(errorMessage(e), 'error');
     } finally {
       setIsThinking(false);
     }
@@ -126,7 +128,7 @@ export const SandboxAiToolbar = ({ sessionId }: SandboxAiToolbarProps) => {
       setSession(updated);
       toast('Changes applied to Sandbox!', 'success');
       await refreshResources();
-    } catch (e) {
+    } catch {
       toast('Failed to apply changes', 'error');
     } finally {
       setIsApplying(false);
@@ -139,7 +141,7 @@ export const SandboxAiToolbar = ({ sessionId }: SandboxAiToolbarProps) => {
       await apiClient.root.publishSandbox(sessionId);
       toast('Sandbox successfully merged into Production!', 'success');
       window.location.href = '/_dashboard/sandboxes';
-    } catch (e: any) {
+    } catch {
       toast('Failed to publish sandbox', 'error');
     } finally {
       setIsApplying(false);
@@ -181,7 +183,7 @@ export const SandboxAiToolbar = ({ sessionId }: SandboxAiToolbarProps) => {
         );
         toast(`Attached ${name}`, 'success');
       }
-    } catch (e) {
+    } catch {
       toast('Failed to attach item', 'error');
     }
   };
@@ -399,7 +401,7 @@ export const SandboxAiToolbar = ({ sessionId }: SandboxAiToolbarProps) => {
                 </span>
                 <Select
                   value={selectedModel}
-                  onChange={(e: any) => setSelectedModel(e.target.value)}
+                  onChange={(e: InputChangeEvent) => setSelectedModel(e.target.value)}
                   className="h-6 text-[10px] py-0 w-32 border-transparent bg-secondary/50 focus:ring-0"
                 >
                   {AI_MODELS?.map((m) => (
@@ -422,8 +424,8 @@ export const SandboxAiToolbar = ({ sessionId }: SandboxAiToolbarProps) => {
                 </Button>
                 <Textarea
                   value={input}
-                  onChange={(e: any) => setInput(e.target.value)}
-                  onKeyDown={(e: any) => {
+                  onChange={(e: InputChangeEvent) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
                       handleSend();

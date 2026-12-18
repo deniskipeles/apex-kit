@@ -11,8 +11,9 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Elements';
 
 interface ChartData {
-  name: string;
-  [key: string]: any;
+  name?: string;
+  time?: string;
+  [key: string]: number | string | undefined;
 }
 
 interface LineChartProps {

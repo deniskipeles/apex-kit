@@ -4,7 +4,7 @@ import { Input, Button } from '../../components/form/FormPrimitives';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../context/ThemeContext';
 import { useUiStore } from '../../store/useUiStore';
-import { apiClient, pb } from '../../lib/apiClient'; // Import api
+import { pb } from '../../lib/apiClient'; // Import api
 import { useToast } from '../../components/feedback/Toast';
 
 interface TopbarProps {

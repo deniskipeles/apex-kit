@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link } from 'lucide-react';
-import { TextInput } from './TextInput';
+import { TextInput, TextInputProps } from './TextInput';
 
-export const UrlInput = React.forwardRef<HTMLInputElement, any>((props, ref) => {
+export const UrlInput = React.forwardRef<HTMLInputElement, TextInputProps>((props, ref) => {
   return (
     <TextInput
       ref={ref}

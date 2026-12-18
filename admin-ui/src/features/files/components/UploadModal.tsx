@@ -42,7 +42,7 @@ export const UploadModal = ({ isOpen, onClose, onUploadComplete }: UploadModalPr
         clearInterval(interval);
         setProgress((prev) => ({ ...prev, [file.name]: 100 }));
         successCount++;
-      } catch (e) {
+      } catch {
         toast(`Failed to upload ${file.name}`, 'error');
       }
     }

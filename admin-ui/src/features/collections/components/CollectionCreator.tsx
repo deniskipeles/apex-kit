@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Save, Shield, AlertCircle, Fingerprint, Plus, Trash2, FileJson, Type } from 'lucide-react';
+import { Save, Shield, Fingerprint, Plus, Trash2, FileJson, Type } from 'lucide-react';
 import {
   Button,
   Input,
@@ -15,9 +15,10 @@ import { Dialog } from '../../../components/ui/Dialog';
 import { SchemaEditor } from './SchemaEditor';
 import { SchemaField, Collection } from '../../../types';
 import { JSONEditor } from '../../../components/form/JsonEditor';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface CollectionFormProps {
-  onSave: (data: any) => Promise<void> | void;
+  onSave: (data: Partial<Collection>) => Promise<void> | void;
   onCancel: () => void;
   isEmbedded?: boolean;
   zIndex?: number;
@@ -29,7 +30,7 @@ const isJsonString = (str: string) => {
   try {
     const parsed = JSON.parse(str);
     return typeof parsed === 'object' && parsed !== null;
-  } catch (e) {
+  } catch {
     return false;
   }
 };
@@ -125,7 +126,7 @@ export const CollectionForm = ({
 
   // State for Composite Indexes (Array of Arrays of strings)
   const [compositeUnique, setCompositeUnique] = useState<string[][]>(
-    initialValues?.compositeUnique || []
+    initialValues?.compositeUnique?.length ? initialValues.compositeUnique : []
   );
   const [isIndexModalOpen, setIsIndexModalOpen] = useState(false);
 
@@ -249,7 +250,7 @@ export const CollectionForm = ({
               className="font-mono text-xs h-9 bg-background/50 focus:bg-background transition-colors pr-8"
               placeholder="public"
               value={value}
-              onChange={(e: any) => setRules({ ...rules, [key]: e.target.value })}
+              onChange={(e: InputChangeEvent) => setRules({ ...rules, [key]: e.target.value })}
             />
             <div className="absolute right-2 top-2.5 h-2 w-2 rounded-full bg-border group-focus-within:bg-primary transition-colors"></div>
           </div>
@@ -304,7 +305,7 @@ export const CollectionForm = ({
                 <Label>Name</Label>
                 <Input
                   value={name}
-                  onChange={(e: any) => setName(e.target.value)}
+                  onChange={(e: InputChangeEvent) => setName(e.target.value)}
                   placeholder="e.g. posts"
                   autoFocus={isEmbedded}
                 />

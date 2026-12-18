@@ -1,3 +1,10 @@
+export interface ConfigItem {
+  key: string;
+  value?: string;
+  encrypted: boolean;
+  updated_at: string;
+}
+
 export interface SecurityConfig {
   corsAllowAll: boolean;
   corsOrigins: string;
@@ -7,13 +14,24 @@ export interface SecurityConfig {
   tenantProRateLimit?: number; // Pro tenant API limit
 }
 
+export interface SystemLogMeta {
+  ip?: string;
+  user_agent?: string;
+  referer?: string;
+  method?: string;
+  path?: string;
+  status?: number;
+  duration_ms?: number;
+  [key: string]: unknown;
+}
+
 export interface SystemLog {
   id: string;
   level: 'info' | 'warning' | 'error' | 'success';
   message: string;
   timestamp: string;
   source: string;
-  meta?: Record<string, any>; // [NEW] Optional JSON metadata (IP, User Agent, Payload)
+  meta?: SystemLogMeta; // [NEW] Optional JSON metadata (IP, User Agent, Payload)
 }
 
 export type ViewState =
@@ -70,6 +88,12 @@ export interface BackupConfig {
   includeUploads?: boolean;
   includeIndexes?: boolean;
   includeStaticSite?: boolean;
+}
+
+export interface BackupFile {
+  name: string;
+  created: string;
+  size: number;
 }
 
 export interface CronJob {

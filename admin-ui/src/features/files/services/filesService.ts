@@ -1,5 +1,4 @@
 import { apiClient } from '../../../lib/apiClient';
-import { StoredFile } from '../../../types';
 
 export const filesService = {
   list: (page?: number, perPage?: number, search?: string) => {

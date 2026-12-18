@@ -6,7 +6,7 @@ interface UseFormProps<T> {
   onSubmit: (values: T) => Promise<void> | void;
 }
 
-export function useForm<T extends Record<string, any>>({
+export function useForm<T extends Record<string, unknown>>({
   initialValues,
   validate,
   onSubmit,
@@ -17,7 +17,7 @@ export function useForm<T extends Record<string, any>>({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   const handleChange = useCallback(
-    (field: keyof T, value: any) => {
+    (field: keyof T, value: T[keyof T]) => {
       setValues((prev) => ({ ...prev, [field]: value }));
       // Clear error when modified
       if (errors[field as string]) {
@@ -52,7 +52,7 @@ export function useForm<T extends Record<string, any>>({
 
     try {
       await onSubmit(values);
-    } catch (err) {
+    } catch {
       // Handle generic submission error if needed
     } finally {
       setIsSubmitting(false);

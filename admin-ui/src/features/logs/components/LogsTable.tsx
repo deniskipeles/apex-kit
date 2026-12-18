@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Terminal, ChevronDown, ChevronRight, Globe, ShieldAlert, Cpu } from 'lucide-react';
+import { Terminal, ChevronDown, ChevronRight, Globe, Cpu } from 'lucide-react';
 import { SystemLog } from '../../../types';
 import { Badge } from '../../../components/ui/Elements';
 

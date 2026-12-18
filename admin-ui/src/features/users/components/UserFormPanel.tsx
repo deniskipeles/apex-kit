@@ -1,22 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Save, X, Shield, User, Lock, Loader2, Database } from 'lucide-react';
-import { Button, Input, Select, Label } from '../../../components/ui/Elements'; // Ensure Label is imported
+import { Button, Select } from '../../../components/ui/Elements'; // Ensure Label is imported
 import { AuthUser } from '../../../types';
 import { EmailInput } from '../../../components/form/EmailInput';
 import { PasswordInput } from '../../../components/form/PasswordInput';
 import { Alert } from '../../../components/feedback/Alert';
 import { usersService } from '../services/usersService';
 import { JSONEditor } from '../../../components/form/JsonEditor'; // Import JSON Editor
+import type { InputChangeEvent } from '../../../types/events';
+
+interface UserFormData {
+  email: string;
+  password: string;
+  role: string;
+  metadata: string;
+}
 
 interface UserFormPanelProps {
   user?: AuthUser;
-  onSave: (data: any) => Promise<void>;
+  onSave: (data: Record<string, unknown>) => Promise<void>;
   onCancel: () => void;
 }
 
 export const UserFormPanel = ({ user, onSave, onCancel }: UserFormPanelProps) => {
-  const [formData, setFormData] = useState<any>({
+  const [formData, setFormData] = useState<UserFormData>({
     email: '',
     password: '',
     role: 'user',
@@ -63,7 +71,7 @@ export const UserFormPanel = ({ user, onSave, onCancel }: UserFormPanelProps) =>
       if (!payload.password) delete payload.password; // Don't send empty pass on edit
 
       await onSave(payload);
-    } catch (e) {
+    } catch {
       // Handle JSON parse error or API error (handled by parent usually, but alert here if parse fails)
       alert('Invalid JSON in metadata');
       setIsSaving(false);
@@ -118,7 +126,9 @@ export const UserFormPanel = ({ user, onSave, onCancel }: UserFormPanelProps) =>
               <EmailInput
                 label="Email Address"
                 value={formData.email}
-                onChange={(e: any) => setFormData({ ...formData, email: e.target.value })}
+                onChange={(e: InputChangeEvent) =>
+                  setFormData({ ...formData, email: e.target.value })
+                }
                 required
                 autoFocus={!user}
                 disabled={!!user}
@@ -136,7 +146,9 @@ export const UserFormPanel = ({ user, onSave, onCancel }: UserFormPanelProps) =>
                 </div>
                 <Select
                   value={formData.role}
-                  onChange={(e: any) => setFormData({ ...formData, role: e.target.value })}
+                  onChange={(e: InputChangeEvent) =>
+                    setFormData({ ...formData, role: e.target.value })
+                  }
                   disabled={isLoadingRoles}
                   className="bg-card"
                 >
@@ -177,7 +189,9 @@ export const UserFormPanel = ({ user, onSave, onCancel }: UserFormPanelProps) =>
             <PasswordInput
               label={user ? 'Reset Password' : 'Password'}
               value={formData.password}
-              onChange={(e: any) => setFormData({ ...formData, password: e.target.value })}
+              onChange={(e: InputChangeEvent) =>
+                setFormData({ ...formData, password: e.target.value })
+              }
               required={!user}
               placeholder={user ? 'Leave blank to keep unchanged' : '••••••••'}
               className="bg-card"

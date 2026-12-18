@@ -8,7 +8,7 @@ import {
   Layers,
   ShieldAlert,
 } from 'lucide-react';
-import { Button, Input, Select, Label, Badge } from '../../../components/ui/Elements';
+import { Button, Input, Select } from '../../../components/ui/Elements';
 import { LogsChart } from '../components/LogsChart';
 import { LogsTable } from '../components/LogsTable';
 import { logsService } from '../services/logsService';
@@ -16,10 +16,12 @@ import { SystemLog } from '../../../types';
 import { useToast } from '../../../components/feedback/Toast';
 import { usePagination } from '../../../hooks/usePagination';
 import { Pagination } from '../../../components/data/Pagination';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 export const LogsDashboardPage = () => {
   const [logs, setLogs] = useState<SystemLog[]>([]);
-  const [stats, setStats] = useState<any[]>([]);
+  const [stats, setStats] = useState<{ name: string; requests: number; errors: number }[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
@@ -77,9 +79,9 @@ export const LogsDashboardPage = () => {
         errors: statsMap[day].errors,
       }));
       setStats(chartData);
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
-      toast(e.message || 'Failed to load system logs', 'error');
+      toast(errorMessage(e) || 'Failed to load system logs', 'error');
     } finally {
       setLoading(false);
     }
@@ -163,7 +165,7 @@ export const LogsDashboardPage = () => {
           <div className="md:col-span-3">
             <Select
               value={levelFilter}
-              onChange={(e: any) => {
+              onChange={(e: InputChangeEvent) => {
                 setLevelFilter(e.target.value);
                 setPage(1);
               }}
@@ -184,7 +186,7 @@ export const LogsDashboardPage = () => {
                   : 'Filter by API source (e.g. auth)...'
               }
               value={sourceFilter}
-              onChange={(e: any) => {
+              onChange={(e: InputChangeEvent) => {
                 setSourceFilter(e.target.value);
                 setPage(1);
               }}

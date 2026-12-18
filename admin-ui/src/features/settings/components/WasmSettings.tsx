@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Layers, Upload, Trash2, Link as LinkIcon, RefreshCw, Cpu, BinaryIcon } from 'lucide-react';
 import {
   Card,
@@ -6,7 +6,6 @@ import {
   CardTitle,
   CardContent,
   Button,
-  Badge,
   Label,
   Input,
 } from '../../../components/ui/Elements';
@@ -14,6 +13,8 @@ import { Dialog } from '../../../components/ui/Dialog';
 import { useToast } from '../../../components/feedback/Toast';
 import { formatFileSize } from '../../../lib/formatters';
 import { apiClient } from '@/src/lib/apiClient';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 interface WasmModule {
   name: string;
@@ -36,21 +37,21 @@ export const WasmSettings = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  const loadModules = async () => {
+  const loadModules = useCallback(async () => {
     setIsLoading(true);
     try {
       const res = await apiClient.root.listWasm();
       setModules(res);
-    } catch (e) {
+    } catch {
       toast('Failed to load WASM cache', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadModules();
-  }, []);
+  }, [loadModules]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -72,8 +73,8 @@ export const WasmSettings = () => {
       toast(`Compiled & cached ${nameToUse} successfully`, 'success');
       setUploadName('');
       loadModules();
-    } catch (e: any) {
-      toast(e.message || 'WASM compilation failed. Check file integrity.', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'WASM compilation failed. Check file integrity.', 'error');
     } finally {
       setIsUploading(false);
       e.target.value = '';
@@ -92,8 +93,8 @@ export const WasmSettings = () => {
       setFetchUrl('');
       setFetchName('');
       loadModules();
-    } catch (e: any) {
-      toast(e.message || 'Failed to fetch or compile WASM binary.', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to fetch or compile WASM binary.', 'error');
     } finally {
       setIsFetching(false);
     }
@@ -105,7 +106,7 @@ export const WasmSettings = () => {
       await apiClient.root.deleteWasm(name);
       toast('Deleted successfully', 'success');
       loadModules();
-    } catch (e) {
+    } catch {
       toast('Failed to delete module', 'error');
     }
   };
@@ -135,7 +136,7 @@ export const WasmSettings = () => {
               <Input
                 placeholder="e.g. ffmpeg.wasm"
                 value={uploadName}
-                onChange={(e: any) => setUploadName(e.target.value)}
+                onChange={(e: InputChangeEvent) => setUploadName(e.target.value)}
                 disabled={isUploading}
               />
             </div>
@@ -263,7 +264,7 @@ export const WasmSettings = () => {
             <Label required>URL</Label>
             <Input
               value={fetchUrl}
-              onChange={(e: any) => setFetchUrl(e.target.value)}
+              onChange={(e: InputChangeEvent) => setFetchUrl(e.target.value)}
               placeholder="https://example.com/module.wasm"
             />
           </div>
@@ -271,7 +272,7 @@ export const WasmSettings = () => {
             <Label>Custom File Name (Optional)</Label>
             <Input
               value={fetchName}
-              onChange={(e: any) => setFetchName(e.target.value)}
+              onChange={(e: InputChangeEvent) => setFetchName(e.target.value)}
               placeholder="e.g. module.wasm"
             />
           </div>

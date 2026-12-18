@@ -4,27 +4,17 @@ import {
   Server,
   Edit,
   Trash2,
-  ShieldAlert,
-  Check,
-  X,
   Search,
   Database,
-  Cpu,
   HardDrive,
   LayoutGrid,
   List as ListIcon,
-  RefreshCw,
   ExternalLink,
   Sparkles,
-  Ban,
-  AlertTriangle,
 } from 'lucide-react';
 import {
   Button,
   Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
   Badge,
   Input,
   Select,
@@ -36,7 +26,8 @@ import { ConfirmDialog } from '../../../components/feedback/ConfirmDialog';
 import { useToast } from '../../../components/feedback/Toast';
 import { apiClient } from '../../../lib/apiClient';
 import { Tenant } from '../../../types';
-import { formatFileSize } from '../../../lib/formatters';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 export const TenantsListPage = () => {
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -72,8 +63,8 @@ export const TenantsListPage = () => {
     try {
       const list = await apiClient.root.listTenants();
       setTenants(list);
-    } catch (e: any) {
-      toast(e.message || 'Failed to load tenants list', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Failed to load tenants list', 'error');
     } finally {
       setLoading(false);
     }
@@ -116,8 +107,8 @@ export const TenantsListPage = () => {
       setIsCreateOpen(false);
       resetForm();
       fetchTenants();
-    } catch (err: any) {
-      toast(err.message || 'Failed to create tenant', 'error');
+    } catch (err) {
+      toast(errorMessage(err) || 'Failed to create tenant', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -144,8 +135,8 @@ export const TenantsListPage = () => {
       setEditingTenant(null);
       resetForm();
       fetchTenants();
-    } catch (err: any) {
-      toast(err.message || 'Failed to update tenant metadata', 'error');
+    } catch (err) {
+      toast(errorMessage(err) || 'Failed to update tenant metadata', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -160,8 +151,8 @@ export const TenantsListPage = () => {
       await apiClient.root.updateStatus(id, nextStatus);
       toast(`Tenant status changed to ${nextStatus}`, 'success');
       fetchTenants();
-    } catch (err: any) {
-      toast(err.message || 'Failed to update tenant status', 'error');
+    } catch (err) {
+      toast(errorMessage(err) || 'Failed to update tenant status', 'error');
     }
   };
 
@@ -174,8 +165,8 @@ export const TenantsListPage = () => {
       toast(`Tenant '${deletingTenant.id}' and its resources have been deleted.`, 'success');
       setDeletingTenant(null);
       fetchTenants();
-    } catch (err: any) {
-      toast(err.message || 'Failed to delete tenant', 'error');
+    } catch (err) {
+      toast(errorMessage(err) || 'Failed to delete tenant', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -236,7 +227,7 @@ export const TenantsListPage = () => {
               placeholder="Search tenants..."
               className="pl-9 w-full md:w-64 bg-background/50"
               value={search}
-              onChange={(e: any) => setSearch(e.target.value)}
+              onChange={(e: InputChangeEvent) => setSearch(e.target.value)}
             />
           </div>
           <div className="flex items-center border rounded-md bg-card">
@@ -388,7 +379,12 @@ export const TenantsListPage = () => {
                 <div className="flex items-center gap-1">
                   <Select
                     value={tenant.status}
-                    onChange={(e: any) => handleStatusChange(tenant.id, e.target.value as any)}
+                    onChange={(e: InputChangeEvent) =>
+                      handleStatusChange(
+                        tenant.id,
+                        e.target.value as 'active' | 'suspended' | 'archived'
+                      )
+                    }
                     className="h-8 text-xs py-0 w-28 bg-background border-none shadow-none"
                   >
                     <option value="active">Active</option>
@@ -508,7 +504,7 @@ export const TenantsListPage = () => {
             <Input
               placeholder="e.g. customer-1"
               value={formData.tenantId}
-              onChange={(e: any) =>
+              onChange={(e: InputChangeEvent) =>
                 setFormData({ ...formData, tenantId: e.target.value.toLowerCase() })
               }
               className="font-mono"
@@ -524,7 +520,7 @@ export const TenantsListPage = () => {
             <Input
               placeholder="e.g. Acme Corp"
               value={formData.name}
-              onChange={(e: any) => setFormData({ ...formData, name: e.target.value })}
+              onChange={(e: InputChangeEvent) => setFormData({ ...formData, name: e.target.value })}
             />
           </div>
 
@@ -532,7 +528,7 @@ export const TenantsListPage = () => {
             <Label>Billing Tier</Label>
             <Select
               value={formData.tier}
-              onChange={(e: any) => setFormData({ ...formData, tier: e.target.value })}
+              onChange={(e: InputChangeEvent) => setFormData({ ...formData, tier: e.target.value })}
             >
               <option value="free">Free Tier (Standard Limits)</option>
               <option value="pro">Pro Tier (Enterprise Limits)</option>
@@ -545,7 +541,9 @@ export const TenantsListPage = () => {
               type="number"
               placeholder="e.g. 1"
               value={formData.ownerId}
-              onChange={(e: any) => setFormData({ ...formData, ownerId: e.target.value })}
+              onChange={(e: InputChangeEvent) =>
+                setFormData({ ...formData, ownerId: e.target.value })
+              }
             />
           </div>
 
@@ -574,7 +572,9 @@ export const TenantsListPage = () => {
               <Input
                 placeholder="e.g. Acme Corp"
                 value={formData.name || ''}
-                onChange={(e: any) => setFormData({ ...formData, name: e.target.value })}
+                onChange={(e: InputChangeEvent) =>
+                  setFormData({ ...formData, name: e.target.value })
+                }
               />
             </div>
 
@@ -582,7 +582,9 @@ export const TenantsListPage = () => {
               <Label>Billing Tier</Label>
               <Select
                 value={formData.tier || 'free'}
-                onChange={(e: any) => setFormData({ ...formData, tier: e.target.value })}
+                onChange={(e: InputChangeEvent) =>
+                  setFormData({ ...formData, tier: e.target.value })
+                }
               >
                 <option value="free">Free Tier (Standard Limits)</option>
                 <option value="pro">Pro Tier (Enterprise Limits)</option>
@@ -603,7 +605,7 @@ export const TenantsListPage = () => {
                   type="number"
                   placeholder="500"
                   value={formData.max_storage_mb ?? ''}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     setFormData({
                       ...formData,
                       max_storage_mb: e.target.value !== '' ? Number(e.target.value) : 50,
@@ -618,7 +620,7 @@ export const TenantsListPage = () => {
                   type="number"
                   placeholder="10000"
                   value={formData.max_vectors ?? ''}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     setFormData({
                       ...formData,
                       max_vectors: e.target.value !== '' ? Number(e.target.value) : 1000,
@@ -633,7 +635,7 @@ export const TenantsListPage = () => {
                   type="number"
                   placeholder="100"
                   value={formData.max_ai_requests ?? ''}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     setFormData({
                       ...formData,
                       max_ai_requests: e.target.value !== '' ? Number(e.target.value) : 20,
@@ -648,7 +650,7 @@ export const TenantsListPage = () => {
                   type="number"
                   placeholder="500"
                   value={formData.max_sse ?? ''}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     setFormData({
                       ...formData,
                       max_sse: e.target.value !== '' ? Number(e.target.value) : 500,
@@ -664,7 +666,7 @@ export const TenantsListPage = () => {
                   type="number"
                   placeholder="300"
                   value={formData.max_ws ?? ''}
-                  onChange={(e: any) =>
+                  onChange={(e: InputChangeEvent) =>
                     setFormData({
                       ...formData,
                       max_ws: e.target.value !== '' ? Number(e.target.value) : 300,

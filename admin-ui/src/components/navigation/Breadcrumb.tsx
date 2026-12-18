@@ -2,9 +2,9 @@ import React from 'react';
 import { ChevronRight, Home } from 'lucide-react';
 import { ViewState } from '../../types';
 
-interface BreadcrumbItem {
+export interface BreadcrumbItem {
   label: string;
-  view: ViewState;
+  view: string;
 }
 
 interface BreadcrumbProps {
@@ -13,10 +13,13 @@ interface BreadcrumbProps {
 }
 
 export const Breadcrumb = ({ items, onNavigate }: BreadcrumbProps) => {
+  // Scoped views (sandbox__*, tenant__*) are composed at runtime, so they cannot be narrowed.
+  const navigate = (view: string) => onNavigate(view as ViewState);
+
   return (
     <nav className="flex items-center text-sm font-medium text-muted-foreground">
       <button
-        onClick={() => onNavigate(items[0]?.view || 'dashboard')}
+        onClick={() => navigate(items[0]?.view || 'dashboard')}
         className="flex items-center gap-1.5 hover:text-primary transition-colors"
       >
         <Home className="h-4 w-4" />
@@ -25,7 +28,7 @@ export const Breadcrumb = ({ items, onNavigate }: BreadcrumbProps) => {
         <React.Fragment key={index}>
           <ChevronRight className="h-4 w-4 mx-1" />
           <button
-            onClick={() => onNavigate(item.view)}
+            onClick={() => navigate(item.view)}
             className={`capitalize ${index === items.length - 2 ? 'text-foreground font-semibold' : 'hover:text-primary transition-colors'}`}
           >
             {item.label}

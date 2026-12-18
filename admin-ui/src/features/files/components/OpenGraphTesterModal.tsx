@@ -1,23 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Sparkles,
-  Plus,
-  Trash2,
-  Copy,
-  Check,
-  RefreshCw,
-  ExternalLink,
-  Code,
-  Image as ImageIcon,
-  Type,
-} from 'lucide-react';
+import { Sparkles, Plus, Trash2, Copy, Check, RefreshCw, ExternalLink, Code } from 'lucide-react';
 import { Dialog } from '../../../components/ui/Dialog';
 import { Button, Input, Select, Label, Badge } from '../../../components/ui/Elements';
 import { useToast } from '../../../components/feedback/Toast';
 import { templatesService } from '../../templates/services/templatesService';
 import { Template } from '../../../types';
-import { APP_CONFIG } from '../../../config/app.config';
+
 import { pb } from '@/src/lib/apiClient';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface OpenGraphTesterModalProps {
   isOpen: boolean;
@@ -57,8 +47,8 @@ export const OpenGraphTesterModal = ({ isOpen, onClose }: OpenGraphTesterModalPr
           { slug: 'default', content: '', created_at: '', id: '0', script_id: '' },
           ...tmpls,
         ]);
-        if (tmpls.length > 0 && !templateSlug) {
-          setTemplateSlug('default');
+        if (tmpls.length > 0) {
+          setTemplateSlug((prev) => prev || 'default');
         }
       });
     }
@@ -86,6 +76,9 @@ export const OpenGraphTesterModal = ({ isOpen, onClose }: OpenGraphTesterModalPr
     if (templateSlug) {
       handleGenerate();
     }
+    // Preview is re-rendered on template/format/quality only; regenerating on every
+    // data edit would hit the render endpoint per keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templateSlug, format, quality]);
 
   // Item Management Handlers
@@ -134,7 +127,10 @@ export const OpenGraphTesterModal = ({ isOpen, onClose }: OpenGraphTesterModalPr
             <div className="space-y-1.5">
               <Label required>SVG Template (Slug)</Label>
               {templates.length > 0 ? (
-                <Select value={templateSlug} onChange={(e: any) => setTemplateSlug(e.target.value)}>
+                <Select
+                  value={templateSlug}
+                  onChange={(e: InputChangeEvent) => setTemplateSlug(e.target.value)}
+                >
                   {templates.map((t) => (
                     <option key={t.id} value={t.slug}>
                       {t.slug}
@@ -144,7 +140,7 @@ export const OpenGraphTesterModal = ({ isOpen, onClose }: OpenGraphTesterModalPr
               ) : (
                 <Input
                   value={templateSlug}
-                  onChange={(e: any) => setTemplateSlug(e.target.value)}
+                  onChange={(e: InputChangeEvent) => setTemplateSlug(e.target.value)}
                   placeholder="e.g. og-template-1"
                 />
               )}
@@ -153,7 +149,12 @@ export const OpenGraphTesterModal = ({ isOpen, onClose }: OpenGraphTesterModalPr
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Format</Label>
-                <Select value={format} onChange={(e: any) => setFormat(e.target.value)}>
+                <Select
+                  value={format}
+                  onChange={(e: InputChangeEvent) =>
+                    setFormat(e.target.value as 'png' | 'webp' | 'jpeg')
+                  }
+                >
                   <option value="png">PNG</option>
                   <option value="webp">WebP</option>
                   <option value="jpeg">JPEG</option>
@@ -204,7 +205,9 @@ export const OpenGraphTesterModal = ({ isOpen, onClose }: OpenGraphTesterModalPr
                     <Select
                       className="h-7 text-xs w-28"
                       value={item.type}
-                      onChange={(e: any) => handleUpdateItem(idx, 'type', e.target.value)}
+                      onChange={(e: InputChangeEvent) =>
+                        handleUpdateItem(idx, 'type', e.target.value)
+                      }
                     >
                       <option value="text">Text</option>
                       <option value="image">Image / Logo</option>
@@ -213,7 +216,9 @@ export const OpenGraphTesterModal = ({ isOpen, onClose }: OpenGraphTesterModalPr
                     <Input
                       placeholder="Tera Var (e.g. TITLE)"
                       value={item.target}
-                      onChange={(e: any) => handleUpdateItem(idx, 'target', e.target.value)}
+                      onChange={(e: InputChangeEvent) =>
+                        handleUpdateItem(idx, 'target', e.target.value)
+                      }
                       className="h-7 font-mono text-xs flex-1"
                     />
 
@@ -232,7 +237,9 @@ export const OpenGraphTesterModal = ({ isOpen, onClose }: OpenGraphTesterModalPr
                       item.type === 'text' ? 'Text value...' : 'filename.png or data:image/...'
                     }
                     value={item.value}
-                    onChange={(e: any) => handleUpdateItem(idx, 'value', e.target.value)}
+                    onChange={(e: InputChangeEvent) =>
+                      handleUpdateItem(idx, 'value', e.target.value)
+                    }
                     className="h-8 text-xs font-mono"
                   />
                 </div>

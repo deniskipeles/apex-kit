@@ -1,26 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  X,
-  Filter,
-  Check,
-  Copy,
-  Code2,
-  Terminal,
-  Globe,
-  BookOpen,
-  Sparkles,
-  RefreshCw,
-} from 'lucide-react';
+import { X, Filter, Check, Copy, Terminal, Globe, BookOpen, Sparkles } from 'lucide-react';
 import { Button, Input, Select, Badge } from '../../../components/ui/Elements';
-import { Collection } from '../../../types';
+import { Collection, RecordFilterMap } from '../../../types';
 import { APP_CONFIG } from '../../../config/app.config';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface RecordFiltersProps {
   isOpen: boolean;
   onClose: () => void;
   collection: Collection | null;
-  onApplyFilters: (filters: any) => void;
+  onApplyFilters: (filters: Record<string, unknown>) => void;
 }
 
 const OPERATORS = [
@@ -44,9 +34,7 @@ export const RecordFilters = ({
   collection,
   onApplyFilters,
 }: RecordFiltersProps) => {
-  const [activeFilters, setActiveFilters] = useState<Record<string, { op: string; val: string }>>(
-    {}
-  );
+  const [activeFilters, setActiveFilters] = useState<RecordFilterMap>({});
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit');
   const [codeFormat, setCodeFormat] = useState<CodeFormat>('sdk');
   const [copied, setCopied] = useState(false);
@@ -73,12 +61,12 @@ export const RecordFilters = ({
   };
 
   const buildQueryObject = () => {
-    const mongoQuery: any = {};
+    const mongoQuery: Record<string, unknown> = {};
 
     Object.entries(activeFilters).forEach(([field, { op, val }]) => {
       if (val === '' || val === undefined) return;
 
-      let processedVal: any = val;
+      let processedVal: unknown = val;
       const fieldDef = collection?.schema.find((f) => f.name === field);
 
       if (fieldDef?.type === 'number') {
@@ -258,7 +246,9 @@ console.log(result.total); // Total matching item count`;
                         <Select
                           className="h-9 text-xs font-medium"
                           value={filter.op}
-                          onChange={(e: any) => updateFilter(field.name, 'op', e.target.value)}
+                          onChange={(e: InputChangeEvent) =>
+                            updateFilter(field.name, 'op', e.target.value)
+                          }
                         >
                           {OPERATORS.map((op) => (
                             <option key={op.value} value={op.value}>
@@ -272,7 +262,9 @@ console.log(result.total); // Total matching item count`;
                           <Select
                             className="h-9 text-xs"
                             value={filter.val}
-                            onChange={(e: any) => updateFilter(field.name, 'val', e.target.value)}
+                            onChange={(e: InputChangeEvent) =>
+                              updateFilter(field.name, 'val', e.target.value)
+                            }
                           >
                             <option value="">-- Any --</option>
                             <option value="true">True</option>
@@ -285,7 +277,9 @@ console.log(result.total); // Total matching item count`;
                               filter.op.includes('in') ? 'e.g. apple, banana' : 'Value...'
                             }
                             value={filter.val}
-                            onChange={(e: any) => updateFilter(field.name, 'val', e.target.value)}
+                            onChange={(e: InputChangeEvent) =>
+                              updateFilter(field.name, 'val', e.target.value)
+                            }
                             type={
                               field.type === 'number' && !filter.op.includes('in')
                                 ? 'number'

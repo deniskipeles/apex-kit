@@ -4,7 +4,7 @@ import { FIELD_TYPES_CONFIG } from '../config/field-types.config';
 
 export function useSchema(schema: SchemaField[]) {
   const getDefaultValues = useCallback(() => {
-    const defaults: Record<string, any> = {};
+    const defaults: Record<string, unknown> = {};
     schema.forEach((field) => {
       switch (field.type) {
         case 'bool':

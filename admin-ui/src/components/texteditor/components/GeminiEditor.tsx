@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- markdown helpers are exported for the record editor */
 import React, { useState, useRef, useEffect } from 'react';
 import {
   enhanceTextWithGemini,
@@ -6,20 +7,12 @@ import {
   GeminiResponse,
 } from '../services/geminiService';
 import {
-  BoldIcon,
-  ItalicIcon,
   MagicWandIcon,
   CloseIcon,
   GoogleIcon,
   LinkIcon,
   BulletedListIcon,
   NumberedListIcon,
-  AlignLeftIcon,
-  AlignCenterIcon,
-  AlignRightIcon,
-  AlignJustifyIcon,
-  UnderlineIcon,
-  StrikethroughIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   ChevronRightIcon,
@@ -55,11 +48,28 @@ const turndownService = new TurndownService({
 });
 turndownService.use(gfm);
 
+interface MarkedRendererContext {
+  parser: {
+    parse(tokens: unknown): string;
+    parseInline(tokens: unknown): string;
+  };
+  listitem(item: unknown): string;
+}
+
+interface MarkedToken {
+  tokens?: unknown[];
+  items?: MarkedToken[];
+  ordered?: boolean;
+  start?: number | '';
+  href?: string;
+  depth?: number;
+}
+
 // Configure marked renderer
 const renderer = new marked.Renderer();
 
-renderer.heading = function ({ tokens, depth }: any) {
-  const text = (this as any).parser.parseInline(tokens);
+renderer.heading = function (this: MarkedRendererContext, { tokens, depth }: MarkedToken) {
+  const text = this.parser.parseInline(tokens);
   const classes =
     [
       'text-4xl font-bold mb-4',
@@ -72,13 +82,13 @@ renderer.heading = function ({ tokens, depth }: any) {
   return `<h${depth} class="${classes}">${text}</h${depth}>\n`;
 };
 
-renderer.paragraph = function ({ tokens }: any) {
-  const text = (this as any).parser.parseInline(tokens);
+renderer.paragraph = function (this: MarkedRendererContext, { tokens }: MarkedToken) {
+  const text = this.parser.parseInline(tokens);
   return `<p class="mb-4">${text}</p>\n`;
 };
 
 // FIX: Manually iterate over list items instead of passing 'items' array to parser.parse
-renderer.list = function (token: any) {
+renderer.list = function (this: MarkedRendererContext, token: MarkedToken) {
   const ordered = token.ordered;
   const start = token.start;
 
@@ -92,18 +102,18 @@ renderer.list = function (token: any) {
   return `<ul class="${type} ml-6 mb-4"${startAttr}>${body}</ul>\n`;
 };
 
-renderer.listitem = function (token: any) {
-  const text = (this as any).parser.parse(token.tokens);
+renderer.listitem = function (this: MarkedRendererContext, token: MarkedToken) {
+  const text = this.parser.parse(token.tokens);
   return `<li class="mb-1">${text}</li>\n`;
 };
 
-renderer.link = function ({ href, title, tokens }: any) {
-  const text = (this as any).parser.parseInline(tokens);
+renderer.link = function (this: MarkedRendererContext, { href, tokens }: MarkedToken) {
+  const text = this.parser.parseInline(tokens);
   return `<a href="${href}" class="text-blue-600 underline hover:text-blue-800" target="_blank">${text}</a>`;
 };
 
-renderer.blockquote = function ({ tokens }: any) {
-  const text = (this as any).parser.parse(tokens);
+renderer.blockquote = function (this: MarkedRendererContext, { tokens }: MarkedToken) {
+  const text = this.parser.parse(tokens);
   return `<blockquote class="border-l-4 border-gray-300 pl-4 italic mb-4">${text}</blockquote>\n`;
 };
 
@@ -374,7 +384,7 @@ const ImageInsertionModal: React.FC<ImageInsertionModalProps> = ({ onClose, onIn
                         </label>
                         <select
                           value={gap}
-                          onChange={(e) => setGap(e.target.value as any)}
+                          onChange={(e) => setGap(e.target.value as 'gap-2' | 'gap-4' | 'gap-8')}
                           className="w-full p-1.5 border border-gray-300 dark:border-gray-600 rounded text-xs dark:bg-gray-800 dark:text-white"
                         >
                           <option value="gap-2">Small</option>
@@ -388,7 +398,11 @@ const ImageInsertionModal: React.FC<ImageInsertionModalProps> = ({ onClose, onIn
                         </label>
                         <select
                           value={aspectRatio}
-                          onChange={(e) => setAspectRatio(e.target.value as any)}
+                          onChange={(e) =>
+                            setAspectRatio(
+                              e.target.value as 'aspect-auto' | 'aspect-square' | 'aspect-video'
+                            )
+                          }
                           className="w-full p-1.5 border border-gray-300 dark:border-gray-600 rounded text-xs dark:bg-gray-800 dark:text-white"
                         >
                           <option value="aspect-auto">Natural</option>
@@ -1079,7 +1093,7 @@ const GeminiEditor: React.FC<GeminiEditorProps> = ({ value, onChange }) => {
     }
   };
   const toggleFullScreen = () => setIsFullScreen(!isFullScreen);
-  const menuStructure: any = {
+  const menuStructure: Record<string, { label: string; onClick: () => void }[]> = {
     Headings: [
       { label: 'Heading 1', onClick: () => applyFormat('formatBlock', '<h1>') },
       { label: 'Heading 2', onClick: () => applyFormat('formatBlock', '<h2>') },

@@ -4,6 +4,7 @@ import { Input } from '../form/FormPrimitives';
 import { recordsService } from '../../features/records/services/recordsService';
 import { InstantResult } from '../../types';
 import { apiClient } from '@/src/lib/apiClient';
+import type { InputChangeEvent } from '../../types/events';
 
 interface InstantSearchInputProps {
   collectionId: string;
@@ -76,7 +77,7 @@ export const InstantSearchInput = ({
           placeholder={placeholder}
           className="pl-9 pr-8 bg-background/80 backdrop-blur focus:bg-background transition-all"
           value={query}
-          onChange={(e: any) => setQuery(e.target.value)}
+          onChange={(e: InputChangeEvent) => setQuery(e.target.value)}
           onFocus={() => {
             if (results.length > 0) setIsOpen(true);
           }}

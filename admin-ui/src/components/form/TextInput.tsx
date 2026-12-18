@@ -2,7 +2,7 @@ import React from 'react';
 import { Input } from './FormPrimitives';
 import { FieldLabel } from './FieldLabel';
 
-interface TextInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+export interface TextInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
   icon?: React.ReactNode;

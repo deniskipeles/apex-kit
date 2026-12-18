@@ -6,15 +6,9 @@ interface FileUploaderProps {
   onUpload: (files: FileList) => void;
   accept?: string;
   multiple?: boolean;
-  maxSize?: number;
 }
 
-export const FileUploader = ({
-  onUpload,
-  accept,
-  multiple = false,
-  maxSize,
-}: FileUploaderProps) => {
+export const FileUploader = ({ onUpload, accept, multiple = false }: FileUploaderProps) => {
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 

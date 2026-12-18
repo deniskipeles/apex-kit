@@ -75,7 +75,7 @@ export const AuthProvider = ({ children }: { children?: ReactNode }) => {
         } else {
           throw new Error('Scope Mismatch');
         }
-      } catch (e) {
+      } catch {
         // --- ATTEMPT 2: Scope-Aware Fallback ---
         if (urlScope !== 'root') {
           try {
@@ -107,7 +107,7 @@ export const AuthProvider = ({ children }: { children?: ReactNode }) => {
             } else {
               logout();
             }
-          } catch (rootErr) {
+          } catch {
             logout();
           }
         } else {
@@ -134,7 +134,9 @@ export const AuthProvider = ({ children }: { children?: ReactNode }) => {
   const logout = async () => {
     try {
       await authService.logout();
-    } catch {}
+    } catch {
+      // Logout is best effort: local state is cleared either way.
+    }
     setUser(null);
     localStorage.removeItem(APEX_USER);
     localStorage.removeItem(APEX_TOKEN);

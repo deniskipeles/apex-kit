@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Database, ArrowLeft, CheckCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { Button, Input, Label } from '../../../components/form/FormPrimitives';
 import { Alert } from '../../../components/feedback/Alert';
 import { apiClient } from '@/src/lib/apiClient';
+import { errorMessage } from '../../../lib/errors';
 
 export const LoginPage = () => {
   const { login } = useAuth();
@@ -30,7 +31,7 @@ export const LoginPage = () => {
     try {
       const form = e.target as HTMLFormElement;
       await login(form.email.value, form.password.value);
-    } catch (err) {
+    } catch {
       setError('Invalid email or password');
     } finally {
       setIsLoading(false);
@@ -49,8 +50,8 @@ export const LoginPage = () => {
       setSuccess(
         'If the account exists, a secure password reset link has been sent to your email.'
       );
-    } catch (err: any) {
-      setError(err.message || 'Failed to request password reset.');
+    } catch (err) {
+      setError(errorMessage(err) || 'Failed to request password reset.');
     } finally {
       setIsLoading(false);
     }
@@ -81,8 +82,8 @@ export const LoginPage = () => {
       await apiClient.auth.confirmPasswordReset(token, password);
       setSuccess('Password updated successfully! You can now sign in.');
       setMode('login');
-    } catch (err: any) {
-      setError(err.message || 'Failed to reset password.');
+    } catch (err) {
+      setError(errorMessage(err) || 'Failed to reset password.');
     } finally {
       setIsLoading(false);
     }

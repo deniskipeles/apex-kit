@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Save, Github, Globe, RefreshCw, Key, Copy, Check, ExternalLink } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Save, Github, Globe, Key, Copy, Check, ExternalLink } from 'lucide-react';
 import {
   Card,
   CardHeader,
@@ -12,6 +12,7 @@ import {
 import { PasswordInput } from '../../../components/form/PasswordInput';
 import { configService } from '../services/configService';
 import { useToast } from '../../../components/feedback/Toast';
+import type { InputChangeEvent } from '../../../types/events';
 
 export const OauthSettings = () => {
   const { toast } = useToast();
@@ -68,7 +69,7 @@ export const OauthSettings = () => {
   const ghUrls = getCallbackUrls('github');
   const ggUrls = getCallbackUrls('google');
 
-  const loadConfigs = async () => {
+  const loadConfigs = useCallback(async () => {
     setIsLoading(true);
     try {
       const list = await configService.list();
@@ -82,16 +83,16 @@ export const OauthSettings = () => {
       setGithubSecret(ghSec?.encrypted ? '******' : ghSec?.value || '');
       setGoogleId(ggId?.value || '');
       setGoogleSecret(ggSec?.encrypted ? '******' : ggSec?.value || '');
-    } catch (e) {
+    } catch {
       toast('Failed to load OAuth2 configurations', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadConfigs();
-  }, []);
+  }, [loadConfigs]);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -112,7 +113,7 @@ export const OauthSettings = () => {
 
       toast('OAuth2 configurations securely updated', 'success');
       loadConfigs();
-    } catch (e) {
+    } catch {
       toast('Failed to save credentials', 'error');
     } finally {
       setIsSaving(false);
@@ -208,7 +209,7 @@ export const OauthSettings = () => {
               <Label>Client ID</Label>
               <Input
                 value={githubId}
-                onChange={(e: any) => setGithubId(e.target.value)}
+                onChange={(e: InputChangeEvent) => setGithubId(e.target.value)}
                 placeholder="e.g. Iv1.33b8a6a12b..."
                 disabled={isLoading || isSaving}
                 className="font-mono text-sm"
@@ -218,7 +219,7 @@ export const OauthSettings = () => {
               <Label>Client Secret</Label>
               <PasswordInput
                 value={githubSecret}
-                onChange={(e: any) => setGithubSecret(e.target.value)}
+                onChange={(e: InputChangeEvent) => setGithubSecret(e.target.value)}
                 placeholder={githubSecret === '******' ? '••••••••' : 'Enter client secret...'}
                 disabled={isLoading || isSaving}
               />
@@ -256,7 +257,7 @@ export const OauthSettings = () => {
               <Label>Client ID</Label>
               <Input
                 value={googleId}
-                onChange={(e: any) => setGoogleId(e.target.value)}
+                onChange={(e: InputChangeEvent) => setGoogleId(e.target.value)}
                 placeholder="e.g. 1083321-abc123xyz.apps.googleusercontent.com"
                 disabled={isLoading || isSaving}
                 className="font-mono text-sm"
@@ -266,7 +267,7 @@ export const OauthSettings = () => {
               <Label>Client Secret</Label>
               <PasswordInput
                 value={googleSecret}
-                onChange={(e: any) => setGoogleSecret(e.target.value)}
+                onChange={(e: InputChangeEvent) => setGoogleSecret(e.target.value)}
                 placeholder={googleSecret === '******' ? '••••••••' : 'Enter client secret...'}
                 disabled={isLoading || isSaving}
               />

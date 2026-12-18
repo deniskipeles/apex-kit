@@ -4,6 +4,7 @@ import { Button, Label } from '../../../components/ui/Elements';
 import { Dialog } from '../../../components/ui/Dialog';
 import { AiAction } from '../../../types';
 import { aiService } from '../services/aiService';
+import { errorMessage } from '../../../lib/errors';
 
 interface AiActionTesterProps {
   action: AiAction;
@@ -48,8 +49,8 @@ export const AiActionTester = ({ action, isOpen, onClose }: AiActionTesterProps)
         const res = await aiService.run(action.slug, variables);
         setResult(res.result || JSON.stringify(res, null, 2));
       }
-    } catch (e: any) {
-      setResult(`Error: ${e.message || 'Unknown error during execution'}`);
+    } catch (e) {
+      setResult(`Error: ${errorMessage(e) || 'Unknown error during execution'}`);
     } finally {
       setIsLoading(false);
     }

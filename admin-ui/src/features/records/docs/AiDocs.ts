@@ -1,4 +1,4 @@
-export const getAiDocs = (colName: string) => {
+export const getAiDocs = (_colName: string) => {
   return {
     runAction: `// Run a pre-defined prompt template (configured in Admin > AI Actions)
 // e.g. Slug: 'summarize-content'

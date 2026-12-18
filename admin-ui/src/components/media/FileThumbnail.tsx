@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, FileImage, FileCode, Film, Music } from 'lucide-react';
+import { FileText, FileCode, Film, Music } from 'lucide-react';
 
 interface FileThumbnailProps {
   file?: File;

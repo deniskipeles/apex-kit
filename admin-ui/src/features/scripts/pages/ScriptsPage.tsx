@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Play, Trash2, Database, Zap, Lock, Info } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Plus, Play, Trash2, Database, Zap, Lock } from 'lucide-react';
 import { Button, Badge } from '../../../components/ui/Elements';
 import { DataGrid } from '../../../components/data/DataGrid';
 import { ScriptEditor } from '../components/ScriptEditor';
@@ -26,7 +26,7 @@ export const ScriptsPage = () => {
 
   const { toast } = useToast();
 
-  const loadScripts = async () => {
+  const loadScripts = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await scriptsService.list();
@@ -34,16 +34,16 @@ export const ScriptsPage = () => {
       setSharedScripts(data.shared || []);
       setMeta({ root_total: data.root_total, transparency_enabled: data.transparency_enabled });
       setIsRoot(apiClient.getScope().type === 'root');
-    } catch (e) {
+    } catch {
       toast('Failed to load scripts', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadScripts();
-  }, []);
+  }, [loadScripts]);
 
   const handleCreate = async (data: Partial<Script>) => {
     await scriptsService.create(data);
@@ -67,7 +67,7 @@ export const ScriptsPage = () => {
         <div className="flex flex-col">
           <span className="font-medium text-primary font-mono flex items-center gap-2">
             {s.name}{' '}
-            {(s as any).isShared && (
+            {s.isShared && (
               <Badge variant="secondary" className="text-[9px]">
                 Root Source
               </Badge>
@@ -141,7 +141,7 @@ export const ScriptsPage = () => {
               <Play className="h-4 w-4 text-emerald-500" />
             </Button>
           )}
-          {!(s as any).isShared ? (
+          {!s.isShared ? (
             <Button
               size="icon"
               variant="ghost"

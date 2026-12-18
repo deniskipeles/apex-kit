@@ -1,9 +1,21 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import Editor, { OnMount } from '@monaco-editor/react';
 import { Copy, Check, FileJson, FileCode, Wand2 } from 'lucide-react';
 import { Button } from '../ui/Elements';
 import { Collection } from '../../types';
 import { generateTypeScriptDefs } from '../../lib/schemaToTs';
+import type * as Monaco from 'monaco-editor';
+
+// The module types stub out languages.typescript, so widen that member back.
+type MonacoApi = typeof Monaco & {
+  languages: typeof Monaco.languages & {
+    typescript: {
+      javascriptDefaults: {
+        addExtraLib(source: string, uri: string): Monaco.IDisposable;
+      };
+    };
+  };
+};
 
 interface CodeEditorProps {
   value: string;
@@ -26,12 +38,12 @@ export const CodeEditor = ({
   withTypes = false,
   collections = [],
 }: CodeEditorProps) => {
-  const editorRef = useRef<any>(null);
-  const monacoRef = useRef<any>(null);
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const monacoRef = useRef<MonacoApi | null>(null);
 
   // Store disposables for cleanup
-  const dynamicLibDisposable = useRef<any>(null);
-  const htmlCompletionDisposable = useRef<any>(null); // [NEW] HTML Completion
+  const dynamicLibDisposable = useRef<Monaco.IDisposable | null>(null);
+  const htmlCompletionDisposable = useRef<Monaco.IDisposable | null>(null); // [NEW] HTML Completion
 
   const [copied, setCopied] = useState(false);
   const [cursorPos, setCursorPos] = useState({ line: 1, column: 1 });
@@ -45,7 +57,7 @@ export const CodeEditor = ({
       editor.layout();
     }, 300);
 
-    editor.onDidChangeCursorPosition((e: any) => {
+    editor.onDidChangeCursorPosition((e: Monaco.editor.ICursorPositionChangedEvent) => {
       setCursorPos({
         line: e.position.lineNumber,
         column: e.position.column,
@@ -103,231 +115,237 @@ export const CodeEditor = ({
   };
 
   // Helper to inject types & HTML autocompletions
-  const updateDynamicTypes = (monaco: any, cols: Collection[]) => {
-    if (!withTypes || !monaco) return;
+  const updateDynamicTypes = useCallback(
+    (monaco: MonacoApi, cols: Collection[]) => {
+      if (!withTypes || !monaco) return;
 
-    // A. Inject TS definitions for JS/TS mode
-    const dynamicSource = generateTypeScriptDefs(cols);
-    const dynamicUri = 'ts:filename/apexkit_dynamic.d.ts';
+      // A. Inject TS definitions for JS/TS mode
+      const dynamicSource = generateTypeScriptDefs(cols);
+      const dynamicUri = 'ts:filename/apexkit_dynamic.d.ts';
 
-    if (dynamicLibDisposable.current) {
-      dynamicLibDisposable.current.dispose();
-    }
-    dynamicLibDisposable.current = monaco.languages.typescript.javascriptDefaults.addExtraLib(
-      dynamicSource,
-      dynamicUri
-    );
+      if (dynamicLibDisposable.current) {
+        dynamicLibDisposable.current.dispose();
+      }
+      dynamicLibDisposable.current = monaco.languages.typescript.javascriptDefaults.addExtraLib(
+        dynamicSource,
+        dynamicUri
+      );
 
-    // B. Inject Custom Completion Provider for HTML mode <script> tags
-    if (htmlCompletionDisposable.current) {
-      htmlCompletionDisposable.current.dispose();
-    }
+      // B. Inject Custom Completion Provider for HTML mode <script> tags
+      if (htmlCompletionDisposable.current) {
+        htmlCompletionDisposable.current.dispose();
+      }
 
-    htmlCompletionDisposable.current = monaco.languages.registerCompletionItemProvider('html', {
-      triggerCharacters: ['.', '$', "'", '"'],
-      provideCompletionItems: function (model: any, position: any) {
-        // Check if we are inside a <script> block
-        const textUntilPosition = model.getValueInRange({
-          startLineNumber: 1,
-          startColumn: 1,
-          endLineNumber: position.lineNumber,
-          endColumn: position.column,
-        });
-        const lastScriptOpen = textUntilPosition.lastIndexOf('<script');
-        const lastScriptClose = textUntilPosition.lastIndexOf('</script>');
-
-        if (lastScriptOpen === -1 || lastScriptOpen < lastScriptClose) {
-          return { suggestions: [] }; // Not inside a script tag
-        }
-
-        const word = model.getWordUntilPosition(position);
-        const range = {
-          startLineNumber: position.lineNumber,
-          endLineNumber: position.lineNumber,
-          startColumn: word.startColumn,
-          endColumn: word.endColumn,
-        };
-
-        const linePrefix = model
-          .getLineContent(position.lineNumber)
-          .substring(0, position.column - 1);
-
-        // Suggest Collection Names if typing inside methods
-        if (
-          linePrefix.match(
-            /\$db\.records\.(list|get|create|update|delete|searchVector|getVector|instantSearch)\(['"]$/
-          )
+      htmlCompletionDisposable.current = monaco.languages.registerCompletionItemProvider('html', {
+        triggerCharacters: ['.', '$', "'", '"'],
+        provideCompletionItems: function (
+          model: Monaco.editor.ITextModel,
+          position: Monaco.Position
         ) {
-          return {
-            suggestions: cols.map((c) => ({
-              label: c.name,
-              kind: monaco.languages.CompletionItemKind.EnumMember,
-              insertText: c.name,
-              detail: 'Collection',
-              range,
-            })),
-          };
-        }
+          // Check if we are inside a <script> block
+          const textUntilPosition = model.getValueInRange({
+            startLineNumber: 1,
+            startColumn: 1,
+            endLineNumber: position.lineNumber,
+            endColumn: position.column,
+          });
+          const lastScriptOpen = textUntilPosition.lastIndexOf('<script');
+          const lastScriptClose = textUntilPosition.lastIndexOf('</script>');
 
-        // Suggest $db properties
-        if (linePrefix.endsWith('$db.')) {
+          if (lastScriptOpen === -1 || lastScriptOpen < lastScriptClose) {
+            return { suggestions: [] }; // Not inside a script tag
+          }
+
+          const word = model.getWordUntilPosition(position);
+          const range = {
+            startLineNumber: position.lineNumber,
+            endLineNumber: position.lineNumber,
+            startColumn: word.startColumn,
+            endColumn: word.endColumn,
+          };
+
+          const linePrefix = model
+            .getLineContent(position.lineNumber)
+            .substring(0, position.column - 1);
+
+          // Suggest Collection Names if typing inside methods
+          if (
+            linePrefix.match(
+              /\$db\.records\.(list|get|create|update|delete|searchVector|getVector|instantSearch)\(['"]$/
+            )
+          ) {
+            return {
+              suggestions: cols.map((c) => ({
+                label: c.name,
+                kind: monaco.languages.CompletionItemKind.EnumMember,
+                insertText: c.name,
+                detail: 'Collection',
+                range,
+              })),
+            };
+          }
+
+          // Suggest $db properties
+          if (linePrefix.endsWith('$db.')) {
+            return {
+              suggestions: [
+                {
+                  label: 'records',
+                  kind: monaco.languages.CompletionItemKind.Property,
+                  insertText: 'records',
+                  range,
+                },
+                {
+                  label: 'query',
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: 'query({ from: "${1:collection}", select: [], where: {} })',
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  range,
+                },
+                {
+                  label: 'users',
+                  kind: monaco.languages.CompletionItemKind.Property,
+                  insertText: 'users',
+                  range,
+                },
+                {
+                  label: 'collections',
+                  kind: monaco.languages.CompletionItemKind.Property,
+                  insertText: 'collections',
+                  range,
+                },
+                {
+                  label: 'files',
+                  kind: monaco.languages.CompletionItemKind.Property,
+                  insertText: 'files',
+                  range,
+                },
+              ],
+            };
+          }
+
+          // Suggest $db.records methods
+          if (linePrefix.endsWith('$db.records.')) {
+            return {
+              suggestions: [
+                {
+                  label: 'list',
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: "list('${1:collection}', { filter: {} })",
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  detail: 'List records',
+                  range,
+                },
+                {
+                  label: 'get',
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: "get('${1:collection}', ${2:id})",
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  detail: 'Get one record',
+                  range,
+                },
+                {
+                  label: 'create',
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: "create('${1:collection}', { ${2:data} })",
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  detail: 'Create record',
+                  range,
+                },
+                {
+                  label: 'update',
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: "update('${1:collection}', ${2:id}, { ${3:data} })",
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  detail: 'Update record',
+                  range,
+                },
+                {
+                  label: 'delete',
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: "delete('${1:collection}', ${2:id})",
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  detail: 'Delete record',
+                  range,
+                },
+              ],
+            };
+          }
+
+          // Suggest $http methods
+          if (linePrefix.endsWith('$http.')) {
+            return {
+              suggestions: [
+                {
+                  label: 'get',
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: "get('${1:url}')",
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  range,
+                },
+                {
+                  label: 'post',
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: "post('${1:url}', ${2:body})",
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  range,
+                },
+              ],
+            };
+          }
+
+          // Global Script Scope suggestions
           return {
             suggestions: [
               {
-                label: 'records',
-                kind: monaco.languages.CompletionItemKind.Property,
-                insertText: 'records',
+                label: '$db',
+                kind: monaco.languages.CompletionItemKind.Variable,
+                insertText: '$db',
+                detail: 'ApexKit Database',
                 range,
               },
               {
-                label: 'query',
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: 'query({ from: "${1:collection}", select: [], where: {} })',
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                label: '$http',
+                kind: monaco.languages.CompletionItemKind.Variable,
+                insertText: '$http',
+                detail: 'ApexKit HTTP Client',
                 range,
               },
               {
-                label: 'users',
-                kind: monaco.languages.CompletionItemKind.Property,
-                insertText: 'users',
+                label: '$ai',
+                kind: monaco.languages.CompletionItemKind.Variable,
+                insertText: '$ai',
+                detail: 'ApexKit AI Tools',
                 range,
               },
               {
-                label: 'collections',
-                kind: monaco.languages.CompletionItemKind.Property,
-                insertText: 'collections',
+                label: '$fs',
+                kind: monaco.languages.CompletionItemKind.Variable,
+                insertText: '$fs',
+                detail: 'ApexKit File System',
                 range,
               },
               {
-                label: 'files',
-                kind: monaco.languages.CompletionItemKind.Property,
-                insertText: 'files',
+                label: '$env',
+                kind: monaco.languages.CompletionItemKind.Variable,
+                insertText: '$env',
+                detail: 'ApexKit Secrets',
+                range,
+              },
+              {
+                label: 'ApexKit',
+                kind: monaco.languages.CompletionItemKind.Class,
+                insertText: 'ApexKit',
+                detail: 'SDK Client',
                 range,
               },
             ],
           };
-        }
-
-        // Suggest $db.records methods
-        if (linePrefix.endsWith('$db.records.')) {
-          return {
-            suggestions: [
-              {
-                label: 'list',
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: "list('${1:collection}', { filter: {} })",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                detail: 'List records',
-                range,
-              },
-              {
-                label: 'get',
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: "get('${1:collection}', ${2:id})",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                detail: 'Get one record',
-                range,
-              },
-              {
-                label: 'create',
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: "create('${1:collection}', { ${2:data} })",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                detail: 'Create record',
-                range,
-              },
-              {
-                label: 'update',
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: "update('${1:collection}', ${2:id}, { ${3:data} })",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                detail: 'Update record',
-                range,
-              },
-              {
-                label: 'delete',
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: "delete('${1:collection}', ${2:id})",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                detail: 'Delete record',
-                range,
-              },
-            ],
-          };
-        }
-
-        // Suggest $http methods
-        if (linePrefix.endsWith('$http.')) {
-          return {
-            suggestions: [
-              {
-                label: 'get',
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: "get('${1:url}')",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                range,
-              },
-              {
-                label: 'post',
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: "post('${1:url}', ${2:body})",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                range,
-              },
-            ],
-          };
-        }
-
-        // Global Script Scope suggestions
-        return {
-          suggestions: [
-            {
-              label: '$db',
-              kind: monaco.languages.CompletionItemKind.Variable,
-              insertText: '$db',
-              detail: 'ApexKit Database',
-              range,
-            },
-            {
-              label: '$http',
-              kind: monaco.languages.CompletionItemKind.Variable,
-              insertText: '$http',
-              detail: 'ApexKit HTTP Client',
-              range,
-            },
-            {
-              label: '$ai',
-              kind: monaco.languages.CompletionItemKind.Variable,
-              insertText: '$ai',
-              detail: 'ApexKit AI Tools',
-              range,
-            },
-            {
-              label: '$fs',
-              kind: monaco.languages.CompletionItemKind.Variable,
-              insertText: '$fs',
-              detail: 'ApexKit File System',
-              range,
-            },
-            {
-              label: '$env',
-              kind: monaco.languages.CompletionItemKind.Variable,
-              insertText: '$env',
-              detail: 'ApexKit Secrets',
-              range,
-            },
-            {
-              label: 'ApexKit',
-              kind: monaco.languages.CompletionItemKind.Class,
-              insertText: 'ApexKit',
-              detail: 'SDK Client',
-              range,
-            },
-          ],
-        };
-      },
-    });
-  };
+        },
+      });
+    },
+    [withTypes]
+  );
 
   // Cleanup on unmount
   useEffect(() => {
@@ -342,7 +360,7 @@ export const CodeEditor = ({
     if (monacoRef.current && withTypes) {
       updateDynamicTypes(monacoRef.current, collections);
     }
-  }, [collections, withTypes]);
+  }, [collections, withTypes, updateDynamicTypes]);
 
   // Resize Observer
   useEffect(() => {

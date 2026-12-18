@@ -6,21 +6,11 @@ import {
   Upload,
   Trash2,
   Download,
-  X,
   Copy,
   FileIcon,
   Sparkles,
 } from 'lucide-react';
-import {
-  Button,
-  Input,
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  Skeleton,
-  Badge,
-} from '../components/ui/Elements';
+import { Button, Input, Skeleton, Badge } from '../components/ui/Elements';
 import { DataGrid } from '../components/data/DataGrid';
 import { Pagination } from '../components/data/Pagination';
 import { PreviewPanel } from '../components/preview/PreviewPanel';
@@ -37,9 +27,21 @@ import { OpenGraphTesterModal } from '../features/files/components/OpenGraphTest
 import { Dialog } from '../components/ui/Dialog';
 import { AlertTriangle, Database, FolderSearch } from 'lucide-react';
 import { apiClient } from '../lib/apiClient';
+import { errorMessage } from '../lib/errors';
 
-const OrphansModal = ({ isOpen, onClose, onRefresh }: any) => {
-  const [report, setReport] = useState<{ storage_orphans: any[]; db_orphans: any[] } | null>(null);
+interface OrphansModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onRefresh: () => void;
+}
+
+interface OrphansReport {
+  storage_orphans: unknown[];
+  db_orphans: unknown[];
+}
+
+const OrphansModal = ({ isOpen, onClose, onRefresh }: OrphansModalProps) => {
+  const [report, setReport] = useState<OrphansReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
@@ -55,7 +57,7 @@ const OrphansModal = ({ isOpen, onClose, onRefresh }: any) => {
     } else {
       setReport(null);
     }
-  }, [isOpen]);
+  }, [isOpen, toast]);
 
   const handleResolve = async (action: 'flush_storage' | 'register_storage' | 'flush_db') => {
     if (!confirm('Are you sure you want to proceed with this operation?')) return;
@@ -68,8 +70,8 @@ const OrphansModal = ({ isOpen, onClose, onRefresh }: any) => {
       // Reload report
       const newReport = await apiClient.files.listOrphans();
       setReport(newReport);
-    } catch (e: any) {
-      toast(e.message || 'Operation failed', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Operation failed', 'error');
     } finally {
       setIsProcessing(false);
     }
@@ -170,7 +172,7 @@ export const FilesPage = () => {
   const [isOgModalOpen, setIsOgModalOpen] = useState(false);
   const [isOrphansOpen, setIsOrphansOpen] = useState(false);
 
-  const { page, perPage, setPage, setPerPage } = usePagination(1, 24); // 24 fits nicely in grids
+  const { page, perPage, setPage } = usePagination(1, 24); // 24 fits nicely in grids
   const [totalItems, setTotalItems] = useState(0);
 
   const { toast } = useToast();
@@ -181,7 +183,7 @@ export const FilesPage = () => {
       const res = await filesService.list(page, perPage, search);
       setFiles(res.items);
       setTotalItems(res.totalItems);
-    } catch (e) {
+    } catch {
       toast('Failed to fetch files', 'error');
     } finally {
       setIsLoading(false);
@@ -200,7 +202,7 @@ export const FilesPage = () => {
       setFileToDelete(null);
       if (selectedFile?.id === fileToDelete.id) setSelectedFile(null);
       fetchFiles();
-    } catch (e) {
+    } catch {
       toast('Failed to delete file', 'error');
     }
   };

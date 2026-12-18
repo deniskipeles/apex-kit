@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Trash2, Zap, Terminal, Edit, Info } from 'lucide-react';
 import { Button, Badge } from '../../../components/ui/Elements';
 import { DataGrid } from '../../../components/data/DataGrid';
@@ -22,7 +22,7 @@ export const AiActionsPage = () => {
 
   const { toast } = useToast();
 
-  const loadActions = async () => {
+  const loadActions = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await aiService.list();
@@ -33,11 +33,11 @@ export const AiActionsPage = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadActions();
-  }, []);
+  }, [loadActions]);
 
   const handleSave = async (data: Partial<AiAction>) => {
     try {
@@ -52,7 +52,7 @@ export const AiActionsPage = () => {
       );
       setEditorOpen(false);
       loadActions();
-    } catch (e) {
+    } catch {
       toast('Failed to save', 'error');
     }
   };

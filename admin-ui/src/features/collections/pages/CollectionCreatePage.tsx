@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { collectionsService } from '../services/collectionsService';
+import type { Collection } from '../../../types';
 import { Loader2 } from 'lucide-react';
 
 // Dynamic Import to enable code-splitting
@@ -13,7 +14,7 @@ interface CollectionCreatePageProps {
 }
 
 export const CollectionCreatePage = ({ onCancel, onSuccess }: CollectionCreatePageProps) => {
-  const handleSave = async (data: any) => {
+  const handleSave = async (data: Partial<Collection>) => {
     await collectionsService.create(data);
     onSuccess();
   };

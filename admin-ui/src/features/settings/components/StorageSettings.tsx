@@ -11,9 +11,11 @@ import {
   Switch,
   Button,
 } from '../../../components/ui/Elements';
-import { AppSettings } from '../../../types';
+import { AppSettings, S3Config, StorageConfig } from '../../../types';
 import { apiClient } from '@/src/lib/apiClient';
 import { useToast } from '@/src/components/feedback/Toast';
+import type { InputChangeEvent } from '../../../types/events';
+import { errorMessage } from '../../../lib/errors';
 
 interface StorageSettingsProps {
   settings: AppSettings;
@@ -31,10 +33,10 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
     'local_to_s3'
   );
 
-  const updateStorage = (updates: any) => {
+  const updateStorage = (updates: Partial<StorageConfig>) => {
     onChange({ storage: { ...settings.storage, ...updates } });
   };
-  const updateS3 = (updates: any) => {
+  const updateS3 = (updates: Partial<S3Config>) => {
     onChange({ storage: { ...settings.storage, s3: { ...settings.storage.s3, ...updates } } });
   };
 
@@ -43,9 +45,9 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
     try {
       await apiClient.testS3Connection(settings.storage.s3);
       toast('Connection successful! Read/Write verified.', 'success');
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
-      toast(`Connection failed: ${e.message}`, 'error');
+      toast(`Connection failed: ${errorMessage(e)}`, 'error');
     } finally {
       setIsTesting(false);
     }
@@ -67,9 +69,9 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
       } else {
         toast(`Success! Migrated ${res.processed} files.`, 'success');
       }
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
-      toast(`Migration failed: ${e.message}`, 'error');
+      toast(`Migration failed: ${errorMessage(e)}`, 'error');
     } finally {
       setIsMigrating(false);
     }
@@ -142,7 +144,9 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
               <Label>Provider</Label>
               <Select
                 value={settings.storage.s3.provider}
-                onChange={(e: any) => updateS3({ provider: e.target.value })}
+                onChange={(e: InputChangeEvent) =>
+                  updateS3({ provider: e.target.value as S3Config['provider'] })
+                }
               >
                 <option value="aws">AWS S3</option>
                 <option value="gcs">Google Cloud Storage</option>
@@ -155,7 +159,7 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
               <Label>Region</Label>
               <Input
                 value={settings.storage.s3.region}
-                onChange={(e: any) => updateS3({ region: e.target.value })}
+                onChange={(e: InputChangeEvent) => updateS3({ region: e.target.value })}
                 placeholder="us-east-1"
               />
             </div>
@@ -164,7 +168,7 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
             <Label>Bucket Name</Label>
             <Input
               value={settings.storage.s3.bucket}
-              onChange={(e: any) => updateS3({ bucket: e.target.value })}
+              onChange={(e: InputChangeEvent) => updateS3({ bucket: e.target.value })}
               placeholder="my-app-uploads"
             />
           </div>
@@ -172,7 +176,7 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
             <Label>Endpoint URL</Label>
             <Input
               value={settings.storage.s3.endpoint}
-              onChange={(e: any) => updateS3({ endpoint: e.target.value })}
+              onChange={(e: InputChangeEvent) => updateS3({ endpoint: e.target.value })}
               placeholder="https://s3.amazonaws.com"
             />
             <p className="text-[10px] text-muted-foreground">Leave empty for standard AWS S3.</p>
@@ -182,7 +186,7 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
               <Label>Access Key</Label>
               <Input
                 value={settings.storage.s3.accessKey}
-                onChange={(e: any) => updateS3({ accessKey: e.target.value })}
+                onChange={(e: InputChangeEvent) => updateS3({ accessKey: e.target.value })}
                 type="password"
               />
             </div>
@@ -190,7 +194,7 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
               <Label>Secret Key</Label>
               <Input
                 value={settings.storage.s3.secretKey}
-                onChange={(e: any) => updateS3({ secretKey: e.target.value })}
+                onChange={(e: InputChangeEvent) => updateS3({ secretKey: e.target.value })}
                 type="password"
               />
             </div>
@@ -224,7 +228,9 @@ export const StorageSettings = ({ settings, onChange, onSave }: StorageSettingsP
             <div className="flex items-center gap-2">
               <Select
                 value={migrationDirection}
-                onChange={(e: any) => setMigrationDirection(e.target.value)}
+                onChange={(e: InputChangeEvent) =>
+                  setMigrationDirection(e.target.value as 'local_to_s3' | 's3_to_local')
+                }
                 className="w-40 h-9 text-xs"
               >
                 <option value="local_to_s3">Local -&gt; S3</option>

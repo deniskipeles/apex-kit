@@ -17,10 +17,10 @@ import {
   MoreHorizontal,
   RefreshCw,
 } from 'lucide-react';
-import { Button, Badge, Skeleton } from '../../../components/ui/Elements';
+import { Button, Badge } from '../../../components/ui/Elements';
 import { DataGrid } from '../../../components/data/DataGrid';
 import { Pagination } from '../../../components/data/Pagination';
-import { PreviewPanel } from '../../../components/preview/PreviewPanel';
+
 import { RecordForm } from '../components/RecordForm';
 import { RecordFilters } from '../components/RecordFilters';
 import { ApiDocsModal } from '../components/ApiDocsModal';
@@ -38,6 +38,7 @@ import { APEX_NUMBER_OF_RECORD_FIELDS, APEX_TRUNCATION_SIZE } from '@/src/consta
 import { VersionsModal } from '@/src/components/feedback/VersionsModal';
 import { FileThumbnail } from '../../../components/media/FileThumbnail'; // [NEW] Import
 import { RecordPreviewPanel } from '../components/RecordPreviewPanel';
+import { errorMessage } from '../../../lib/errors';
 
 // --- HELPER: Mobile Collection Selector ---
 const MobileCollectionSelect = ({
@@ -188,6 +189,7 @@ export const RecordsListPage = () => {
   const [cols, setCols] = useState<Collection[]>([]);
   const [activeCol, setActiveCol] = useState('');
   const [collection, setCollection] = useState<Collection | null>(null);
+  const initialized = useRef(false);
 
   const [viewMode, setViewMode] = useState<'list' | 'create' | 'edit'>('list');
   const [selectedRec, setSelectedRec] = useState<AppRecord | null>(null);
@@ -196,7 +198,7 @@ export const RecordsListPage = () => {
 
   // Search & Filter State
   const [searchText, setSearchText] = useState('');
-  const [activeFilters, setActiveFilters] = useState<any>({});
+  const [activeFilters, setActiveFilters] = useState<Record<string, unknown>>({});
 
   // Modals
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -233,16 +235,17 @@ export const RecordsListPage = () => {
       try {
         const c = await collectionsService.list();
         setCols(c);
-        if (c.length > 0 && !activeCol) {
+        if (c.length > 0 && !initialized.current) {
+          initialized.current = true;
           setActiveCol(c[0].name);
           setCollection(c[0]);
         }
-      } catch (e) {
+      } catch {
         toast('Failed to load collections', 'error');
       }
     };
     init();
-  }, []); // Run once
+  }, [toast]); // Run once
 
   // 2. Main Data Fetcher
   const loadData = useCallback(async () => {
@@ -277,7 +280,8 @@ export const RecordsListPage = () => {
       else {
         // Note: This hits the DB search logic (e.g. SQL LIKE or Vector if implemented in backend)
         const res = await recordsService.searchRecords(targetCol.id, searchText);
-        setRecords(res as any);
+        // OSE search returns hits whose stored fields live under `snippet`.
+        setRecords(res.map((hit) => hit.snippet) as unknown as AppRecord[]);
         setTotalItems(res.length); // Assuming flat list return for search
       }
     } catch (e) {
@@ -286,7 +290,7 @@ export const RecordsListPage = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [activeCol, cols, page, perPage, searchText, activeFilters]);
+  }, [activeCol, cols, page, perPage, searchText, activeFilters, toast]);
 
   // 3. Trigger Load
   useEffect(() => {
@@ -322,14 +326,14 @@ export const RecordsListPage = () => {
     }
   };
 
-  const handleApplyFilters = (filters: any) => {
+  const handleApplyFilters = (filters: Record<string, unknown>) => {
     setActiveFilters(filters);
     setPage(1);
     setIsFilterOpen(false);
     setSelectedRecordIds([]);
   };
 
-  const handleSave = async (data: any) => {
+  const handleSave = async (data: Record<string, unknown>) => {
     if (!collection) return;
     try {
       if (viewMode === 'edit' && selectedRec) {
@@ -341,7 +345,7 @@ export const RecordsListPage = () => {
       }
       loadData();
       setViewMode('list');
-    } catch (e) {
+    } catch {
       toast('Operation failed', 'error');
     }
   };
@@ -351,7 +355,7 @@ export const RecordsListPage = () => {
     try {
       const res = await apiClient.reIndex(collection.id);
       toast(res.message || 'Re-index started', 'success');
-    } catch (e: any) {
+    } catch {
       toast('Re-index failed', 'error');
     }
   };
@@ -365,7 +369,7 @@ export const RecordsListPage = () => {
       const res = await apiClient.revectorizeCollection(collection.id, forceRevectorize);
       if (res.success) toast('AI Vectorization started', 'success');
       else toast('Failed to start vectorization', 'error');
-    } catch (e) {
+    } catch {
       toast('Error triggering vectorization', 'error');
     }
   };
@@ -391,7 +395,7 @@ export const RecordsListPage = () => {
       } else {
         toast('Import failed', 'error');
       }
-    } catch (err) {
+    } catch {
       toast('Network error during import', 'error');
     } finally {
       setIsImporting(false); // Stop loading
@@ -429,7 +433,7 @@ export const RecordsListPage = () => {
         try {
           await recordsService.delete(collection.id, id);
           successCount++;
-        } catch (e) {
+        } catch {
           errCount++;
         }
       }
@@ -438,7 +442,7 @@ export const RecordsListPage = () => {
       } else {
         toast(`Deleted ${successCount} records`, 'success');
       }
-    } catch (e) {
+    } catch {
       toast('Failed to delete records', 'error');
     } finally {
       setSelectedRecordIds([]);
@@ -451,8 +455,8 @@ export const RecordsListPage = () => {
     try {
       await apiClient.records.exportData(collection.id, 'json');
       toast('Data export started', 'success');
-    } catch (e: any) {
-      toast(e.message || 'Export failed', 'error');
+    } catch (e) {
+      toast(errorMessage(e) || 'Export failed', 'error');
     }
   };
 
@@ -494,7 +498,7 @@ export const RecordsListPage = () => {
           case 'date':
             return (
               <span className="text-xs font-medium text-foreground/80">
-                {new Date(val).toLocaleDateString()}
+                {new Date(String(val)).toLocaleDateString()}
               </span>
             );
           case 'relation':
@@ -503,7 +507,7 @@ export const RecordsListPage = () => {
             let label = String(val);
 
             if (expanded) {
-              const getDisplay = (obj: any) => {
+              const getDisplay = (obj: Record<string, unknown>) => {
                 if (!obj) return '';
                 const data = obj.data || obj;
 
@@ -611,9 +615,9 @@ export const RecordsListPage = () => {
             return (
               <span
                 className="text-xs text-muted-foreground line-clamp-1 max-w-[200px]"
-                title={String(apiClient.stripHtmlTags(val))}
+                title={apiClient.stripHtmlTags(String(val))}
               >
-                {String(apiClient.stripHtmlTags(val))}
+                {apiClient.stripHtmlTags(String(val))}
               </span>
             );
           default:

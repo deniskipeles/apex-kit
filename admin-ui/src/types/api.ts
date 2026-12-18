@@ -1,4 +1,4 @@
-import { AppRecord } from './record';
+import type { AuthUser } from './user';
 
 export interface ListResult<T> {
   items: T[];
@@ -9,11 +9,11 @@ export interface ListResult<T> {
 
 export interface AuthResponse {
   token: string;
-  user: any;
+  user: AuthUser;
 }
 
 export interface InstantResult {
   id: number;
   score: number;
-  snippet: Record<string, any>; // The stored fields from Tantivy
+  snippet: Record<string, unknown>; // The stored fields from Tantivy
 }

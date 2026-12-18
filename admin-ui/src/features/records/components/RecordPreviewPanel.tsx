@@ -25,7 +25,7 @@ const guessMimeType = (filename: string): string => {
 };
 
 // Helper to extract a human-readable label from an expanded record object
-const getExpandedLabel = (item: any): string => {
+const getExpandedLabel = (item: Record<string, unknown> | null | undefined): string => {
   if (!item) return 'Unknown';
   // Check if it's a User object (flat) or a Record object (nested data)
   const data = item.data || item;
@@ -76,7 +76,7 @@ const getExpandedLabel = (item: any): string => {
   if (genericField) return genericField[1] as string;
 
   // 3. Fallback to System ID
-  return item.id || 'Unknown';
+  return String(item.id ?? 'Unknown');
 };
 
 export const RecordPreviewPanel = ({
@@ -142,9 +142,9 @@ export const RecordPreviewPanel = ({
         if (Array.isArray(expanded) && expanded.length > 0) {
           return (
             <div className="flex flex-wrap gap-2">
-              {expanded.map((item: any) => (
+              {expanded.map((item: Record<string, unknown>) => (
                 <Badge
-                  key={item.id}
+                  key={String(item.id)}
                   variant="outline"
                   className="bg-background hover:bg-secondary/50 transition-colors py-1 pl-1 pr-2 gap-1.5 border-primary/20 text-foreground cursor-default"
                 >

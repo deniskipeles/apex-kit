@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Settings, GripVertical, X } from 'lucide-react';
+import { Plus, Trash2, Settings, GripVertical } from 'lucide-react';
 import { Button, Input, Select, Switch, Label, Badge, Separator } from './ui/Elements';
 import { Dialog } from './ui/Dialog';
-import { SchemaField } from '../types';
+import { SchemaField, FieldType } from '../types';
+import type { InputChangeEvent } from '../types/events';
 
 interface SchemaBuilderProps {
   value: SchemaField[];
   onChange: (fields: SchemaField[]) => void;
 }
 
-const FIELD_TYPES = [
+const FIELD_TYPES: { value: FieldType; label: string }[] = [
   { value: 'text', label: 'Text' },
   { value: 'number', label: 'Number' },
   { value: 'bool', label: 'Boolean' },
@@ -117,7 +118,7 @@ export const SchemaBuilder = ({ value, onChange }: SchemaBuilderProps) => {
               <div className="col-span-4">
                 <Input
                   value={field.name}
-                  onChange={(e: any) => updateField(index, { name: e.target.value })}
+                  onChange={(e: InputChangeEvent) => updateField(index, { name: e.target.value })}
                   className="h-8 font-mono text-sm"
                   placeholder="field_name"
                 />
@@ -126,7 +127,9 @@ export const SchemaBuilder = ({ value, onChange }: SchemaBuilderProps) => {
               <div className="col-span-3">
                 <Select
                   value={field.type}
-                  onChange={(e: any) => updateField(index, { type: e.target.value as any })}
+                  onChange={(e: InputChangeEvent) =>
+                    updateField(index, { type: e.target.value as FieldType })
+                  }
                   className="h-8"
                 >
                   {FIELD_TYPES.map((t) => (
@@ -234,7 +237,7 @@ export const SchemaBuilder = ({ value, onChange }: SchemaBuilderProps) => {
                       <Input
                         type="number"
                         value={activeField.min ?? ''}
-                        onChange={(e: any) =>
+                        onChange={(e: InputChangeEvent) =>
                           updateField(editingIndex, {
                             min: e.target.value ? Number(e.target.value) : null,
                           })
@@ -246,7 +249,7 @@ export const SchemaBuilder = ({ value, onChange }: SchemaBuilderProps) => {
                       <Input
                         type="number"
                         value={activeField.max ?? ''}
-                        onChange={(e: any) =>
+                        onChange={(e: InputChangeEvent) =>
                           updateField(editingIndex, {
                             max: e.target.value ? Number(e.target.value) : null,
                           })

@@ -4,6 +4,7 @@ import { Button, Input } from '../../../components/ui/Elements';
 import { useToast } from '../../../components/feedback/Toast';
 import { AI_MODELS, DEFAULT_AI_MODEL } from '../../../config/ai-models';
 import { architectService } from '../services/architectService';
+import type { InputChangeEvent } from '../../../types/events';
 
 interface AiCodeAssistantProps {
   currentCode: string;
@@ -27,7 +28,7 @@ export const AiCodeAssistant = ({ currentCode, contextType, onApply }: AiCodeAss
       setIsOpen(false);
       setPrompt('');
       toast('Code updated by AI', 'success');
-    } catch (e) {
+    } catch {
       toast('Failed to generate code', 'error');
     } finally {
       setIsLoading(false);
@@ -53,7 +54,7 @@ export const AiCodeAssistant = ({ currentCode, contextType, onApply }: AiCodeAss
         <Sparkles className="h-4 w-4 text-purple-400 shrink-0 ml-1" />
         <Input
           value={prompt}
-          onChange={(e: any) => setPrompt(e.target.value)}
+          onChange={(e: InputChangeEvent) => setPrompt(e.target.value)}
           placeholder={
             contextType === 'script'
               ? 'e.g. Refactor to use try/catch...'
@@ -61,7 +62,7 @@ export const AiCodeAssistant = ({ currentCode, contextType, onApply }: AiCodeAss
           }
           className="h-7 text-xs border-0 focus-visible:ring-0 bg-transparent placeholder:text-purple-300/50"
           autoFocus
-          onKeyDown={(e: any) => e.key === 'Enter' && handleGenerate()}
+          onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
           disabled={isLoading}
         />
         <button onClick={() => setIsOpen(false)}>

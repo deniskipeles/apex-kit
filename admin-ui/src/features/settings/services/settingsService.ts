@@ -1,7 +1,74 @@
 import { AppSettings } from '../../../types';
 import { apiClient, pb } from '../../../lib/apiClient';
 
-const mapToFrontend = (apiData: any): AppSettings => {
+// Wire format of the admin settings endpoints (snake_case keys).
+interface SettingsApiPayload {
+  app_name?: string;
+  app_url?: string;
+  allow_public_registration?: boolean;
+  theme?: AppSettings['theme'];
+  app_logo?: string;
+  logo_width?: string;
+  logo_height?: string;
+  log_retention_days?: number;
+  max_site_size_mb?: number;
+  max_sandbox_storage_mb?: number;
+  max_sandbox_vectors?: number;
+  max_sandbox_ai_requests?: number;
+  image_processing_step?: number;
+  disable_introspection?: boolean;
+  smtp?: {
+    enabled?: boolean;
+    block_smtp?: boolean;
+    host?: string;
+    port?: number;
+    username?: string;
+    password?: string;
+    from_email?: string;
+    template_welcome?: string;
+    template_reset?: string;
+    template_verify?: string;
+  };
+  storage?: {
+    active_driver?: AppSettings['storage']['activeDriver'];
+    s3?: {
+      enabled?: boolean;
+      provider?: AppSettings['storage']['s3']['provider'];
+      bucket?: string;
+      region?: string;
+      endpoint?: string;
+      access_key?: string;
+      secret_key?: string;
+    };
+  };
+  backups?: {
+    enabled?: boolean;
+    schedule?: string;
+    retention?: number;
+    destination?: AppSettings['backups']['destination'];
+    include_databases?: boolean;
+    include_vectors?: boolean;
+    include_uploads?: boolean;
+    include_indexes?: boolean;
+    include_static_site?: boolean;
+  };
+  cron_jobs?: AppSettings['cronJobs'];
+  security?: {
+    cors_allow_all?: boolean;
+    cors_origins?: string;
+    tenant_transparency?: boolean;
+    global_rate_limit?: number;
+    tenant_free_rate_limit?: number;
+    tenant_pro_rate_limit?: number;
+  };
+  ai?: {
+    enabled?: boolean;
+    api_key?: string;
+    provider?: string;
+  };
+}
+
+const mapToFrontend = (apiData: SettingsApiPayload): AppSettings => {
   return {
     appName: apiData.app_name || 'ApexKit',
     appUrl: apiData.app_url || 'http://localhost:5000',
@@ -70,8 +137,8 @@ const mapToFrontend = (apiData: any): AppSettings => {
   };
 };
 
-const mapToApi = (settings: Partial<AppSettings>): any => {
-  const payload: any = {};
+const mapToApi = (settings: Partial<AppSettings>): Record<string, unknown> => {
+  const payload: Record<string, unknown> = {};
   if (settings.appName) payload.app_name = settings.appName;
   if (settings.appUrl) payload.app_url = settings.appUrl;
   if (settings.allowPublicRegistration !== undefined)
@@ -181,7 +248,7 @@ export const settingsService = {
     return mapToFrontend(res);
   },
 
-  testEmail: async (email: string) => true,
+  testEmail: async (_email: string) => true,
   generateToken: async (name: string, role: string = 'admin') => {
     const res = await apiClient.keys.create(name, role);
     return {

@@ -21,7 +21,7 @@ interface RouterProps {
   onChangeView: (v: string) => void;
 }
 
-export const Router = ({ view, onChangeView }: any) => {
+export const Router = ({ view, onChangeView }: RouterProps) => {
   let contextPrefix = '';
   let activeView = view;
 
