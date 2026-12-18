@@ -457,7 +457,11 @@ pub async fn apply_index_changes(
                 "INSERT OR REPLACE INTO _relation_fields (collection_id, rel_name, target_col_id) \
                  VALUES (?1, ?2, ?3)"
                     .into(),
-                vec![col_id.into_val(), rel_name.into_val(), target_col_id.into_val()],
+                vec![
+                    col_id.into_val(),
+                    rel_name.into_val(),
+                    target_col_id.into_val(),
+                ],
             )
             .await
             .map_err(batcher_err)?;

@@ -278,7 +278,6 @@ impl RecordStore for ApexKit {
             vec![rusqlite::types::Value::Blob(jsonb_bytes), collection_id.into_val(), record_id.into_val()]
         ).await.map_err(map_write_error)?;
 
-
         Ok(Record {
             id: record_id,
             data: merged_data,

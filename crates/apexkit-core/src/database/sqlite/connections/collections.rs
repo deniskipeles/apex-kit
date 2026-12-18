@@ -1,7 +1,5 @@
 use super::ApexKit;
-use crate::database::sqlite::utils::{
-    apply_index_changes, plan_index_changes, row_to_collection,
-};
+use crate::database::sqlite::utils::{apply_index_changes, plan_index_changes, row_to_collection};
 use crate::database::traits::{CollectionStore, IntoSqlVal};
 use crate::models::schema::CollectionSchema;
 use crate::models::{Collection, FieldType};

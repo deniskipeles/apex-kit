@@ -253,7 +253,9 @@ async fn relation_field_map_tracks_schema_changes() {
             )
             .unwrap();
         let rows = stmt
-            .query_map(rusqlite::params![books], |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_map(rusqlite::params![books], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
             .unwrap();
         rows.map(|r| r.unwrap()).collect()
     };
