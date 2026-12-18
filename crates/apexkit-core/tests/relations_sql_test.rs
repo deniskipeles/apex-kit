@@ -4,7 +4,7 @@
 
 mod common;
 
-use apexkit_core::database::traits::{CollectionStore, RecordStore, RelationStore};
+use apexkit_core::database::traits::{RecordStore, RelationStore};
 use common::{fresh_db, parse_schema};
 use rusqlite::Connection;
 use serde_json::{Value, json};
