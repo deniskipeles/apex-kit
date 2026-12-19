@@ -616,6 +616,9 @@ mod tests {
             checked += 1;
         }
 
-        assert!(checked >= 25, "guide lost its examples: only {checked} parsed");
+        assert!(
+            checked >= 25,
+            "guide lost its examples: only {checked} parsed"
+        );
     }
 }
