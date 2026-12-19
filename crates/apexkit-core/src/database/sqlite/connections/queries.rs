@@ -1,4 +1,3 @@
-
 use super::ApexKit;
 use crate::database::traits::QueryEngineStore;
 use crate::query::{ApexQuery, QueryExecMode, QueryProcessor, V2Compiler, V2Query};
@@ -67,9 +66,14 @@ impl QueryEngineStore for ApexKit {
         ))
     }
 
-    async fn query_engine_with_mode(&self, query: Value, mode: QueryExecMode) -> Result<Value, BoxError> {
+    async fn query_engine_with_mode(
+        &self,
+        query: Value,
+        mode: QueryExecMode,
+    ) -> Result<Value, BoxError> {
         if crate::query::is_v2_query(&query) {
-            let parsed: V2Query = serde_json::from_value(query).map_err(|e| box_err(e.to_string()))?;
+            let parsed: V2Query =
+                serde_json::from_value(query).map_err(|e| box_err(e.to_string()))?;
             let compiled = V2Compiler::compile(self, &mode, &parsed)
                 .await
                 .map_err(box_err)?;
@@ -80,11 +84,10 @@ impl QueryEngineStore for ApexKit {
                 // `$db.query` is a read path. A prepared statement that mutates
                 // means a buggy or hostile script, so refuse it before running.
                 if mode.allow_raw() && !stmt.readonly() {
-                    return Err(box_err(
-                        "@raw must be a read-only statement".to_string(),
-                    ));
+                    return Err(box_err("@raw must be a read-only statement".to_string()));
                 }
-                let names: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+                let names: Vec<String> =
+                    stmt.column_names().iter().map(|s| s.to_string()).collect();
                 let bound: Vec<(&str, &dyn rusqlite::ToSql)> = compiled
                     .params
                     .iter()
@@ -103,7 +106,8 @@ impl QueryEngineStore for ApexKit {
 
         // v1 payload: keep the historical path, compiling the read policy here so
         // every caller gets row-level security without repeating the setup.
-        let mut apex: ApexQuery = serde_json::from_value(query).map_err(|e| box_err(e.to_string()))?;
+        let mut apex: ApexQuery =
+            serde_json::from_value(query).map_err(|e| box_err(e.to_string()))?;
         if apex.rls_sql.is_none()
             && !mode.bypass_rls()
             && !apex.system

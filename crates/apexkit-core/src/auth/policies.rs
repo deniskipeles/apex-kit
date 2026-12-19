@@ -64,9 +64,15 @@ pub async fn check_access(
             }
         }
 
-        if preprocess_policy(&mut json_val, user, record_data, request_data, db.as_deref())
-            .await
-            .is_err()
+        if preprocess_policy(
+            &mut json_val,
+            user,
+            record_data,
+            request_data,
+            db.as_deref(),
+        )
+        .await
+        .is_err()
         {
             return false;
         }

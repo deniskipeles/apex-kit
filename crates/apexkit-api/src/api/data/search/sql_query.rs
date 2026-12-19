@@ -1,11 +1,7 @@
-
 use crate::utils::resolve_collection_by_id_or_name;
 use crate::{AppError, AppState, BaseUrl, DatabaseConnection, IdPath};
 use apexkit_core::query::{MAX_PAYLOAD_BYTES, QueryExecMode};
-use apexkit_core::{
-    auth::Claims,
-    realtime::EventScope,
-};
+use apexkit_core::{auth::Claims, realtime::EventScope};
 use axum::{
     Extension,
     extract::{Json, Path, State},
@@ -139,7 +135,10 @@ pub async fn query_records_handler(
         && !map.contains_key("collection")
         && !map.contains_key("from")
     {
-        map.insert("collection".to_string(), Value::String(collection.name.clone()));
+        map.insert(
+            "collection".to_string(),
+            Value::String(collection.name.clone()),
+        );
     }
 
     if contains_raw(&payload) {

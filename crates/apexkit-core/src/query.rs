@@ -8,4 +8,4 @@ pub use builder::{QueryOptions, SqlBuilder};
 pub use filter::{FilterNode, FilterOp, LogicOp};
 pub use params::ParamBag;
 pub use processor::{ApexQuery, QueryBuilder, QueryProcessor};
-pub use v2::{is_v2_query, QueryExecMode, V2Compiler, V2Query};
+pub use v2::{QueryExecMode, V2Compiler, V2Query, is_v2_query};

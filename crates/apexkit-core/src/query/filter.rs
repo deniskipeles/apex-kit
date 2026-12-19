@@ -187,9 +187,7 @@ impl FilterNode {
     fn parse_field_condition(field: &str, val: &Value) -> Result<Self, String> {
         if let Value::Object(map) = val
             && !map.is_empty()
-            && map
-                .keys()
-                .all(|k| k.starts_with('$') || k.starts_with('_'))
+            && map.keys().all(|k| k.starts_with('$') || k.starts_with('_'))
         {
             let mut conditions = Vec::with_capacity(map.len());
             for (op_key, op_val) in map {
@@ -423,9 +421,7 @@ impl FilterNode {
                         })
                     }
                     // Subquery membership and raw expressions need the v2 compiler.
-                    FilterOp::InRef | FilterOp::NinRef | FilterOp::Expr => {
-                        Some("1=0".to_string())
-                    }
+                    FilterOp::InRef | FilterOp::NinRef | FilterOp::Expr => Some("1=0".to_string()),
                     _ => {
                         let sql_op = match op {
                             FilterOp::Eq => "=",
@@ -700,7 +696,10 @@ fn inline_condition(
             };
 
             let literal = if matches!(op, FilterOp::Contains) && value.is_string() {
-                format!("%{}%", value.as_str().unwrap_or_default().replace('\'', "''"))
+                format!(
+                    "%{}%",
+                    value.as_str().unwrap_or_default().replace('\'', "''")
+                )
             } else {
                 json_to_inline_sql(value)
             };

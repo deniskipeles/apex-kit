@@ -368,7 +368,11 @@ async fn general_query_endpoint_rejects_raw() {
     )
     .await;
 
-    assert_eq!(status, StatusCode::FORBIDDEN, "@raw must be rejected: {body}");
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "@raw must be rejected: {body}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -380,11 +384,20 @@ async fn general_query_endpoint_requires_a_source() {
 
     let (status, body) = send(
         &app,
-        json_request("POST", "/api/v1/query", &json!({ "limit": 5 }), Some(&token)),
+        json_request(
+            "POST",
+            "/api/v1/query",
+            &json!({ "limit": 5 }),
+            Some(&token),
+        ),
     )
     .await;
 
-    assert_eq!(status, StatusCode::BAD_REQUEST, "source is required: {body}");
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "source is required: {body}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

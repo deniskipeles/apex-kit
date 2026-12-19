@@ -401,9 +401,7 @@ impl<'a> V2Compiler<'a> {
                 let is_system = q.system || name.starts_with('_');
                 if is_system {
                     if !self.mode.allow_system_tables() {
-                        return Err(
-                            "FORBIDDEN: system tables require an admin token".to_string()
-                        );
+                        return Err("FORBIDDEN: system tables require an admin token".to_string());
                     }
                     let lowered = name.to_ascii_lowercase();
                     if FORBIDDEN_TABLES.contains(&lowered.as_str()) {
@@ -482,8 +480,7 @@ impl<'a> V2Compiler<'a> {
                     }
                     tuples.push(format!("({})", cells.join(", ")));
                 }
-                let columns: HashSet<String> =
-                    (1..=width).map(|i| format!("column{i}")).collect();
+                let columns: HashSet<String> = (1..=width).map(|i| format!("column{i}")).collect();
                 Ok(ResolvedSource {
                     source: SqlSource::new(alias, false),
                     from_sql: format!("(VALUES {}) {}", tuples.join(", "), alias),
@@ -585,9 +582,11 @@ impl<'a> V2Compiler<'a> {
         match value {
             Value::String(path) => self.field_sql(path, ctx, outer),
             Value::Null => Ok("NULL".to_string()),
-            Value::Bool(flag) => Ok(self
-                .bag
-                .bind(rusqlite::types::Value::Integer(if *flag { 1 } else { 0 }))),
+            Value::Bool(flag) => {
+                Ok(self
+                    .bag
+                    .bind(rusqlite::types::Value::Integer(if *flag { 1 } else { 0 })))
+            }
             Value::Number(_) | Value::Array(_) => Ok(self.bag.bind_json(value)),
             Value::Object(map) => self.compile_object(map, ctx, outer),
         }
@@ -687,9 +686,10 @@ impl<'a> V2Compiler<'a> {
                         .bind(rusqlite::types::Value::Real(number.as_f64().unwrap_or(0.0)))
                 }
             }
-            Value::Bool(flag) => self
-                .bag
-                .bind(rusqlite::types::Value::Integer(if *flag { 1 } else { 0 })),
+            Value::Bool(flag) => {
+                self.bag
+                    .bind(rusqlite::types::Value::Integer(if *flag { 1 } else { 0 }))
+            }
             Value::Null => self.bag.bind(rusqlite::types::Value::Null),
             other => self.bag.bind_json(other),
         }
@@ -707,7 +707,8 @@ impl<'a> V2Compiler<'a> {
         let mut sql = String::from("CASE");
         for branch in &spec.cases {
             let when = self.compile_filter(&branch.when, ctx, outer)?;
-            let when = when.ok_or_else(|| "BAD_REQUEST: '@case' branch has an empty filter".to_string())?;
+            let when =
+                when.ok_or_else(|| "BAD_REQUEST: '@case' branch has an empty filter".to_string())?;
             // Bare strings inside a CASE branch are literals, not column names.
             let then = self.compile_branch_value(&branch.then, ctx, outer)?;
             sql.push_str(&format!(" WHEN {} THEN {}", when, then));
@@ -823,11 +824,9 @@ impl<'a> V2Compiler<'a> {
                 Ok(format!("SUBSTR({})", args.join(", ")))
             }
             "strftime" => {
-                let format = spec
-                    .args
-                    .first()
-                    .and_then(|a| a.as_str())
-                    .ok_or_else(|| "BAD_REQUEST: 'strftime' expects a literal format".to_string())?;
+                let format = spec.args.first().and_then(|a| a.as_str()).ok_or_else(|| {
+                    "BAD_REQUEST: 'strftime' expects a literal format".to_string()
+                })?;
                 let value = args
                     .get(1)
                     .ok_or_else(|| "BAD_REQUEST: 'strftime' expects (format, value)".to_string())?;
@@ -838,11 +837,9 @@ impl<'a> V2Compiler<'a> {
                 ))
             }
             "date_trunc" => {
-                let unit = spec
-                    .args
-                    .first()
-                    .and_then(|a| a.as_str())
-                    .ok_or_else(|| "BAD_REQUEST: 'date_trunc' expects a literal unit".to_string())?;
+                let unit = spec.args.first().and_then(|a| a.as_str()).ok_or_else(|| {
+                    "BAD_REQUEST: 'date_trunc' expects a literal unit".to_string()
+                })?;
                 let value = args
                     .get(1)
                     .ok_or_else(|| "BAD_REQUEST: 'date_trunc' expects (unit, value)".to_string())?;
@@ -937,7 +934,9 @@ impl<'a> V2Compiler<'a> {
                 ))
             }
             "$mod" => binary_op("%", &parts, op),
-            other => Err(format!("BAD_REQUEST: unsupported expression operator '{other}'")),
+            other => Err(format!(
+                "BAD_REQUEST: unsupported expression operator '{other}'"
+            )),
         }
     }
 
@@ -1057,7 +1056,10 @@ impl<'a> V2Compiler<'a> {
         let (from_sql, _sub_ctx, where_sql) =
             self.subquery_source(&spec.collection, &spec.filter, ctx)?;
         let _ = outer;
-        Ok(format!("EXISTS (SELECT 1 FROM {} WHERE {})", from_sql, where_sql))
+        Ok(format!(
+            "EXISTS (SELECT 1 FROM {} WHERE {})",
+            from_sql, where_sql
+        ))
     }
 
     /// `SELECT <field> AS "<name>" FROM ...` used by `$in` / `$nin` against a
@@ -1074,11 +1076,7 @@ impl<'a> V2Compiler<'a> {
             self.subquery_source(&parsed.collection, &parsed.filter, ctx)?;
         let field = parsed.field.clone().unwrap_or_else(|| "id".to_string());
         let field_sql = self.field_sql(&field, &sub_ctx, None)?;
-        let name = field
-            .rsplit('.')
-            .next()
-            .unwrap_or("value")
-            .to_string();
+        let name = field.rsplit('.').next().unwrap_or("value").to_string();
 
         let mut sql = format!(
             "SELECT {} AS \"{}\" FROM {} WHERE {}",
@@ -1106,7 +1104,10 @@ impl<'a> V2Compiler<'a> {
         let (from_sql, _sub_ctx, where_sql) =
             self.subquery_source(&parsed.collection, &parsed.filter, ctx)?;
         let _ = outer;
-        Ok(format!("(SELECT COUNT(*) FROM {} WHERE {})", from_sql, where_sql))
+        Ok(format!(
+            "(SELECT COUNT(*) FROM {} WHERE {})",
+            from_sql, where_sql
+        ))
     }
 }
 
@@ -1202,13 +1203,15 @@ fn resolve_param_value(raw: &Value, now: chrono::DateTime<chrono::Utc>) -> Resul
             Some(anchor) => resolve_param_value(anchor, now)?,
             None => Value::String(now.to_rfc3339()),
         };
-        let anchor = anchor
-            .as_str()
-            .ok_or_else(|| "BAD_REQUEST: '@interval' anchor must resolve to a timestamp".to_string())?;
+        let anchor = anchor.as_str().ok_or_else(|| {
+            "BAD_REQUEST: '@interval' anchor must resolve to a timestamp".to_string()
+        })?;
         let base = chrono::DateTime::parse_from_rfc3339(anchor)
             .map(|d| d.with_timezone(&chrono::Utc))
             .unwrap_or(now);
-        return Ok(Value::String(shift_datetime(base, unit, amount)?.to_rfc3339()));
+        return Ok(Value::String(
+            shift_datetime(base, unit, amount)?.to_rfc3339(),
+        ));
     }
 
     Ok(raw.clone())
@@ -1285,18 +1288,12 @@ fn query_references(q: &V2Query, out: &mut Vec<String>) {
     if let Some(having) = &q.having {
         value_references(having, out);
     }
-    value_references(
-        &serde_json::to_value(&q.select).unwrap_or(Value::Null),
-        out,
-    );
+    value_references(&serde_json::to_value(&q.select).unwrap_or(Value::Null), out);
     value_references(
         &serde_json::to_value(&q.aggregate).unwrap_or(Value::Null),
         out,
     );
-    value_references(
-        &serde_json::to_value(&q.window).unwrap_or(Value::Null),
-        out,
-    );
+    value_references(&serde_json::to_value(&q.window).unwrap_or(Value::Null), out);
     value_references(
         &serde_json::to_value(&q.group_by).unwrap_or(Value::Null),
         out,
@@ -1345,11 +1342,7 @@ fn value_references(value: &Value, out: &mut Vec<String>) {
 }
 
 /// Every collection a query reads, including relation expand targets.
-fn collect_referenced_collections(
-    q: &V2Query,
-    out: &mut Vec<String>,
-    collections: &[Collection],
-) {
+fn collect_referenced_collections(q: &V2Query, out: &mut Vec<String>, collections: &[Collection]) {
     if let Some(name) = q.collection.collection_name() {
         out.push(name.to_string());
     }
@@ -1438,9 +1431,9 @@ impl<'a> V2Compiler<'a> {
                 };
                 Ok(Some(format!("({})", parts.join(joiner))))
             }
-            FilterNode::Condition { field, op, value } => {
-                self.compile_condition(field, op, value, ctx, outer).map(Some)
-            }
+            FilterNode::Condition { field, op, value } => self
+                .compile_condition(field, op, value, ctx, outer)
+                .map(Some),
         }
     }
 
@@ -1454,10 +1447,7 @@ impl<'a> V2Compiler<'a> {
     ) -> Result<String, String> {
         match op {
             FilterOp::Expr => self.compile_bool_expr(value, ctx, outer),
-            FilterOp::IsNull => Ok(format!(
-                "{} IS NULL",
-                self.field_sql(field, ctx, outer)?
-            )),
+            FilterOp::IsNull => Ok(format!("{} IS NULL", self.field_sql(field, ctx, outer)?)),
             FilterOp::NotNull => Ok(format!(
                 "{} IS NOT NULL",
                 self.field_sql(field, ctx, outer)?
@@ -1533,9 +1523,7 @@ impl<'a> V2Compiler<'a> {
     ) -> Result<String, String> {
         let source = ctx.source()?.clone();
         if !source.json {
-            return Err(
-                "BAD_REQUEST: array operators require a collection source".to_string(),
-            );
+            return Err("BAD_REQUEST: array operators require a collection source".to_string());
         }
         let path = filter::clean_field(field).to_string();
         validate_path(&path)?;
@@ -1692,11 +1680,7 @@ impl<'a> V2Compiler<'a> {
     // Blocks
     // ---------------------------------------------------------------------
 
-    fn compile_block(
-        &mut self,
-        q: &V2Query,
-        outer: Option<&FieldCtx>,
-    ) -> Result<Block, String> {
+    fn compile_block(&mut self, q: &V2Query, outer: Option<&FieldCtx>) -> Result<Block, String> {
         if self.depth >= MAX_BLOCK_DEPTH {
             return Err("BAD_REQUEST: query nesting is too deep".to_string());
         }
@@ -1758,7 +1742,14 @@ impl<'a> V2Compiler<'a> {
                         .to_string(),
                 );
             }
-            self.compile_grouped(q, &ctx, &source.from_sql, &joins, where_sql.as_deref(), outer)?
+            self.compile_grouped(
+                q,
+                &ctx,
+                &source.from_sql,
+                &joins,
+                where_sql.as_deref(),
+                outer,
+            )?
         } else {
             let (items, columns) = self.compile_projection(q, &ctx, outer, &lateral)?;
             let mut sql = format!(
@@ -1838,11 +1829,7 @@ impl<'a> V2Compiler<'a> {
             SelectSpec::List(fields) => {
                 for field in fields {
                     let sql = self.field_sql(field, ctx, outer)?;
-                    let name = field
-                        .rsplit('.')
-                        .next()
-                        .unwrap_or(field)
-                        .to_string();
+                    let name = field.rsplit('.').next().unwrap_or(field).to_string();
                     items.push(format!("{} AS {}", sql, quote_ident(&name)));
                     columns.push(name);
                 }
@@ -2013,12 +2000,7 @@ impl<'a> V2Compiler<'a> {
         }
 
         let mut current = Block {
-            sql: format!(
-                "SELECT {} FROM ({}) {}",
-                items.join(", "),
-                block.sql,
-                alias
-            ),
+            sql: format!("SELECT {} FROM ({}) {}", items.join(", "), block.sql, alias),
             json: false,
             columns,
         };
@@ -2069,9 +2051,8 @@ impl<'a> V2Compiler<'a> {
             "rank" => format!("RANK() OVER ({})", over),
             "dense_rank" => format!("DENSE_RANK() OVER ({})", over),
             "sum" | "avg" | "min" | "max" | "count" => {
-                let field = field.ok_or_else(|| {
-                    format!("BAD_REQUEST: window '{name}' requires a 'field'")
-                })?;
+                let field = field
+                    .ok_or_else(|| format!("BAD_REQUEST: window '{name}' requires a 'field'"))?;
                 match func.as_str() {
                     "sum" => format!("SUM(CAST({} AS REAL)) OVER ({})", field, over),
                     "avg" => format!("AVG(CAST({} AS REAL)) OVER ({})", field, over),
@@ -2080,13 +2061,14 @@ impl<'a> V2Compiler<'a> {
                 }
             }
             "lag" | "lead" | "first_value" | "last_value" => {
-                let field = field.ok_or_else(|| {
-                    format!("BAD_REQUEST: window '{name}' requires a 'field'")
-                })?;
+                let field = field
+                    .ok_or_else(|| format!("BAD_REQUEST: window '{name}' requires a 'field'"))?;
                 format!("{}({}) OVER ({})", func.to_ascii_uppercase(), field, over)
             }
             other => {
-                return Err(format!("BAD_REQUEST: unsupported window function '{other}'"));
+                return Err(format!(
+                    "BAD_REQUEST: unsupported window function '{other}'"
+                ));
             }
         })
     }
@@ -2148,10 +2130,9 @@ impl<'a> V2Compiler<'a> {
         lateral: &mut Vec<(String, String)>,
     ) -> Result<Option<(SqlSource, HashSet<String>)>, String> {
         let base = ctx.source()?.clone();
-        let base_name = ctx
-            .collection
-            .clone()
-            .ok_or_else(|| format!("BAD_REQUEST: cannot expand '{name}' from a non-collection source"))?;
+        let base_name = ctx.collection.clone().ok_or_else(|| {
+            format!("BAD_REQUEST: cannot expand '{name}' from a non-collection source")
+        })?;
         let base_collection = self
             .collections
             .iter()
@@ -2193,7 +2174,11 @@ impl<'a> V2Compiler<'a> {
                             on.push_str(&format!(" AND ({})", sql));
                         }
                     }
-                    let kind = if relation.required { "JOIN" } else { "LEFT JOIN" };
+                    let kind = if relation.required {
+                        "JOIN"
+                    } else {
+                        "LEFT JOIN"
+                    };
                     joins.push(format!(" {} records {} ON {}", kind, alias, on));
                     Ok(Some((SqlSource::new(alias, true), numeric)))
                 }
@@ -2311,9 +2296,7 @@ impl<'a> V2Compiler<'a> {
                 .map(|field| field.rsplit('.').next().unwrap_or(field).to_string())
                 .collect(),
             _ => {
-                return Err(
-                    "BAD_REQUEST: '@lateral' requires an explicit 'select'".to_string()
-                );
+                return Err("BAD_REQUEST: '@lateral' requires an explicit 'select'".to_string());
             }
         };
 
@@ -2374,7 +2357,8 @@ impl<'a> V2Compiler<'a> {
     }
 
     fn finish(&mut self, block: Block, q: &V2Query) -> Result<Block, String> {
-        let needs_outer = q.distinct || q.order_by.is_some() || q.limit.is_some() || q.offset.is_some();
+        let needs_outer =
+            q.distinct || q.order_by.is_some() || q.limit.is_some() || q.offset.is_some();
         if !needs_outer {
             return Ok(block);
         }
@@ -2443,12 +2427,20 @@ impl<'a> V2Compiler<'a> {
     }
 
     fn compile_recursive(&mut self, name: &str, spec: &RecursiveCte) -> Result<Block, String> {
+        // A recursive CTE is a compound SELECT, and SQLite rejects DISTINCT,
+        // ORDER BY and LIMIT on an individual arm.
+        let base_is_plain = spec.base.limit.is_none()
+            && spec.base.offset.is_none()
+            && spec.base.order_by.is_none()
+            && !spec.base.distinct;
+        if !base_is_plain {
+            return Err("BAD_REQUEST: recursive base cannot limit or sort".to_string());
+        }
+
         let base = self.compile_block(&spec.base, None)?;
         let columns = base.columns.clone();
         if columns.is_empty() {
-            return Err(
-                "BAD_REQUEST: recursive CTE base must project named columns".to_string()
-            );
+            return Err("BAD_REQUEST: recursive CTE base must project named columns".to_string());
         }
         // The step resolves `"<cte>.<column>"` references, so the column list
         // has to be registered before the step compiles.
@@ -2475,8 +2467,10 @@ impl<'a> V2Compiler<'a> {
         let mut ctx = FieldCtx::new(SqlSource::new(step_alias.clone(), true));
         ctx.numeric = numeric_fields(&step_collection.schema);
         ctx.collection = Some(step_collection.name.clone());
-        ctx.expands
-            .insert(spec.step.join.collection.clone(), SqlSource::new(name, false));
+        ctx.expands.insert(
+            spec.step.join.collection.clone(),
+            SqlSource::new(name, false),
+        );
         ctx.expands.insert(
             spec.step.collection.clone(),
             SqlSource::new(step_alias.clone(), true),
@@ -2509,9 +2503,7 @@ impl<'a> V2Compiler<'a> {
             conditions.push(format!("{} = {}", left_sql, right_sql));
         }
         if conditions.is_empty() {
-            return Err(
-                "BAD_REQUEST: recursive step join requires an 'on' condition".to_string()
-            );
+            return Err("BAD_REQUEST: recursive step join requires an 'on' condition".to_string());
         }
 
         let mut step_sql = format!(
@@ -2623,4 +2615,3 @@ mod tests {
         assert_eq!(resolved.as_str().unwrap(), "2026-02-28T00:00:00+00:00");
     }
 }
-

@@ -4,11 +4,9 @@ pub mod ast;
 pub mod compiler;
 
 pub use ast::{
-    is_v2_query, AggExpr, CaseBranch, CaseSpec, CastSpec, CteDefinition, Directive, ExistsSpec,
-    ExpandRelation, ExpandSpec, ExprNode, FnSpec, GroupByKey, OrderBySpec, QueryExecMode,
-    RawSpec, RecursiveCte, RecursiveStepQuery, ScalarSpec, SelectSpec, SetOpSpec, SourceRef,
-    StepJoin, V2Query, WindowFrame, WindowSpec,
+    AggExpr, CaseBranch, CaseSpec, CastSpec, CteDefinition, Directive, ExistsSpec, ExpandRelation,
+    ExpandSpec, ExprNode, FnSpec, GroupByKey, OrderBySpec, QueryExecMode, RawSpec, RecursiveCte,
+    RecursiveStepQuery, ScalarSpec, SelectSpec, SetOpSpec, SourceRef, StepJoin, V2Query,
+    WindowFrame, WindowSpec, is_v2_query,
 };
-pub use compiler::{
-    CompiledQuery, FieldCtx, SqlSource, V2Compiler, MAX_PAYLOAD_BYTES, MAX_ROWS,
-};
+pub use compiler::{CompiledQuery, FieldCtx, MAX_PAYLOAD_BYTES, MAX_ROWS, SqlSource, V2Compiler};
