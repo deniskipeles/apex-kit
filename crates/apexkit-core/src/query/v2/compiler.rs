@@ -1736,12 +1736,6 @@ impl<'a> V2Compiler<'a> {
         let where_sql = self.build_where(&source, q, &ctx, outer)?;
 
         let block = if !q.group_by.is_empty() || !q.aggregate.is_empty() {
-            if !q.select.is_empty() {
-                return Err(
-                    "BAD_REQUEST: 'select' cannot be combined with 'groupBy'/'aggregate'; project in an outer block"
-                        .to_string(),
-                );
-            }
             self.compile_grouped(
                 q,
                 &ctx,
@@ -1808,26 +1802,15 @@ impl<'a> V2Compiler<'a> {
 
         match &q.select {
             SelectSpec::List(fields) if fields.is_empty() => {
-                let source = ctx.source()?.clone();
-                if source.json {
-                    items.push(format!("{}.id AS \"id\"", source.alias));
-                    items.push(format!("json({}.data) AS \"data\"", source.alias));
-                    items.push(format!("{}.created AS \"created\"", source.alias));
-                    items.push(format!("{}.updated AS \"updated\"", source.alias));
-                    for name in ["id", "data", "created", "updated"] {
-                        columns.push(name.to_string());
-                    }
-                } else {
-                    items.push(format!("{}.*", source.alias));
-                    if let Some(known) = &ctx.columns {
-                        let mut names: Vec<String> = known.iter().cloned().collect();
-                        names.sort();
-                        columns.extend(names);
-                    }
-                }
+                default_projection(&mut items, &mut columns, ctx)?;
             }
             SelectSpec::List(fields) => {
                 for field in fields {
+                    // `*` keeps the v1 meaning: every column of the row.
+                    if field == "*" {
+                        default_projection(&mut items, &mut columns, ctx)?;
+                        continue;
+                    }
                     let sql = self.field_sql(field, ctx, outer)?;
                     let name = field.rsplit('.').next().unwrap_or(field).to_string();
                     items.push(format!("{} AS {}", sql, quote_ident(&name)));
@@ -1884,8 +1867,18 @@ impl<'a> V2Compiler<'a> {
                 return Err(format!("BAD_REQUEST: invalid group name '{name}'"));
             }
             group_exprs.push(expr.clone());
-            items.push(format!("{} AS {}", expr, quote_ident(&name)));
-            columns.push(name);
+            // An explicit `select` decides the projection; otherwise the keys are
+            // the projection (the v1 behaviour).
+            if q.select.is_empty() {
+                items.push(format!("{} AS {}", expr, quote_ident(&name)));
+                columns.push(name);
+            }
+        }
+
+        if !q.select.is_empty() {
+            let (select_items, select_columns) = self.compile_projection(q, ctx, outer, &[])?;
+            items.extend(select_items);
+            columns.extend(select_columns);
         }
 
         for (name, aggregate) in &q.aggregate {
@@ -2532,6 +2525,33 @@ impl<'a> V2Compiler<'a> {
             columns,
         })
     }
+}
+
+/// Default projection: the record columns for a collection, every column for a
+/// stage. Used by an empty `select` and by `select: ["*"]`.
+fn default_projection(
+    items: &mut Vec<String>,
+    columns: &mut Vec<String>,
+    ctx: &FieldCtx,
+) -> Result<(), String> {
+    let source = ctx.source()?.clone();
+    if source.json {
+        items.push(format!("{}.id AS \"id\"", source.alias));
+        items.push(format!("json({}.data) AS \"data\"", source.alias));
+        items.push(format!("{}.created AS \"created\"", source.alias));
+        items.push(format!("{}.updated AS \"updated\"", source.alias));
+        for name in ["id", "data", "created", "updated"] {
+            columns.push(name.to_string());
+        }
+    } else {
+        items.push(format!("{}.*", source.alias));
+        if let Some(known) = &ctx.columns {
+            let mut names: Vec<String> = known.iter().cloned().collect();
+            names.sort();
+            columns.extend(names);
+        }
+    }
+    Ok(())
 }
 
 fn sort_direction(direction: &str) -> Result<&'static str, String> {

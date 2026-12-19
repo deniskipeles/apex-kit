@@ -131,14 +131,16 @@ pub async fn query_records_handler(
     let collection = resolve_collection_by_id_or_name(&db, &path.id).await?;
 
     let mut payload = payload;
+    // Inject the source under the key the payload's own dialect understands:
+    // adding `collection` to a v1 payload would silently switch it to the v2
+    // compiler.
+    let is_v2 = apexkit_core::query::is_v2_query(&payload);
     if let Some(map) = payload.as_object_mut()
         && !map.contains_key("collection")
         && !map.contains_key("from")
     {
-        map.insert(
-            "collection".to_string(),
-            Value::String(collection.name.clone()),
-        );
+        let key = if is_v2 { "collection" } else { "from" };
+        map.insert(key.to_string(), Value::String(collection.name.clone()));
     }
 
     if contains_raw(&payload) {
