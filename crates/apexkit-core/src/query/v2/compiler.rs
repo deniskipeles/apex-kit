@@ -672,7 +672,7 @@ impl<'a> V2Compiler<'a> {
         }
 
         // Anything else is a literal JSON value.
-        Ok(self.bag.bind_json(value))
+        Ok(self.bag.bind_json(&Value::Object(map.clone())))
     }
 
     fn bind_literal(&mut self, value: &Value) -> String {
@@ -1127,7 +1127,7 @@ fn unary_op(func: &str, args: &[String], name: &str) -> Result<String, String> {
     Ok(format!("{}({})", func, value))
 }
 
-fn two_args(args: &[String], name: &str) -> Result<(&String, &String), String> {
+fn two_args<'a>(args: &'a [String], name: &str) -> Result<(&'a String, &'a String), String> {
     if args.len() != 2 {
         return Err(format!("BAD_REQUEST: '{name}' expects two arguments"));
     }
@@ -1884,7 +1884,7 @@ impl<'a> V2Compiler<'a> {
                 return Err(format!("BAD_REQUEST: invalid group name '{name}'"));
             }
             group_exprs.push(expr.clone());
-            items.push(format!("{} AS {}", expr, quote_ident(name)));
+            items.push(format!("{} AS {}", expr, quote_ident(&name)));
             columns.push(name);
         }
 

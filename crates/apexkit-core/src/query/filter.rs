@@ -574,6 +574,9 @@ impl FilterNode {
                 (Value::String(haystack), Value::String(needle)) => haystack.contains(needle),
                 _ => false,
             },
+            // Handled by the early returns above; SQL-only operators never match
+            // an in-memory record.
+            FilterOp::IsNull | FilterOp::NotNull => false,
             FilterOp::Like | FilterOp::Expr | FilterOp::InRef | FilterOp::NinRef => false,
         }
     }

@@ -1,5 +1,5 @@
 use super::ApexKit;
-use crate::database::traits::QueryEngineStore;
+use crate::database::traits::{CollectionStore, QueryEngineStore};
 use crate::query::{ApexQuery, QueryExecMode, QueryProcessor, V2Compiler, V2Query};
 use async_trait::async_trait;
 use serde_json::Value;
