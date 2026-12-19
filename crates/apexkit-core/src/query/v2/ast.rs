@@ -112,7 +112,7 @@ pub struct V2Query {
     #[serde(alias = "where")]
     pub filter: Option<Value>,
 
-    #[serde(default, alias = "group_by")]
+    #[serde(default, alias = "group_by", alias = "groupBy")]
     pub group_by: Vec<GroupByKey>,
 
     #[serde(default)]
@@ -127,7 +127,7 @@ pub struct V2Query {
     #[serde(default)]
     pub distinct: bool,
 
-    #[serde(default, alias = "sort")]
+    #[serde(default, alias = "sort", alias = "orderBy")]
     pub order_by: Option<OrderBySpec>,
 
     pub limit: Option<u64>,
@@ -200,7 +200,7 @@ pub enum CteDefinition {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RecursiveCte {
-    #[serde(default, rename = "unionAll")]
+    #[serde(default, rename = "unionAll", alias = "union_all")]
     pub union_all: bool,
     pub base: Box<V2Query>,
     pub step: Box<RecursiveStepQuery>,
@@ -307,9 +307,9 @@ pub struct WindowSpec {
     /// Only read when `func == "custom"`: evaluated in an outer projection so it
     /// can reference other window outputs (`prev_month`).
     pub expr: Option<Value>,
-    #[serde(default, rename = "partitionBy")]
+    #[serde(default, rename = "partitionBy", alias = "partition_by")]
     pub partition_by: Vec<String>,
-    #[serde(default, rename = "orderBy")]
+    #[serde(default, rename = "orderBy", alias = "order_by")]
     pub order_by: Vec<IndexMap<String, String>>,
     pub frame: Option<WindowFrame>,
 }
@@ -446,7 +446,7 @@ pub struct ScalarSpec {
     pub collection: String,
     pub field: Option<String>,
     pub filter: Option<Value>,
-    #[serde(default, rename = "orderBy")]
+    #[serde(default, rename = "orderBy", alias = "order_by")]
     pub order_by: Option<OrderBySpec>,
     pub limit: Option<u64>,
 }
@@ -504,6 +504,36 @@ mod tests {
         assert!(matches!(q.collection, SourceRef::Collection(_)));
         assert_eq!(q.limit, Some(5));
         assert!(matches!(q.select, SelectSpec::Map(_)));
+    }
+
+    #[test]
+    fn camel_case_keys_are_accepted() {
+        // The documented wire format is camelCase; snake_case stays accepted for
+        // Rust callers building the AST directly.
+        let q: V2Query = serde_json::from_value(json!({
+            "collection": "orders",
+            "groupBy": ["tier"],
+            "orderBy": [{ "tier": "desc" }]
+        }))
+        .unwrap();
+        assert_eq!(q.group_by.len(), 1);
+        assert!(q.order_by.is_some());
+
+        let windowed: V2Query = serde_json::from_value(json!({
+            "collection": "orders",
+            "window": {
+                "prev": {
+                    "fn": "lag",
+                    "field": "revenue",
+                    "partitionBy": ["tier"],
+                    "orderBy": [{ "month": "asc" }]
+                }
+            }
+        }))
+        .unwrap();
+        let window = &windowed.window["prev"];
+        assert_eq!(window.partition_by.len(), 1);
+        assert_eq!(window.order_by.len(), 1);
     }
 
     #[test]
