@@ -128,7 +128,9 @@ ApexKit achieves its performance and small footprint by utilizing a modern, care
 
 ## 📚 Documentation
 
-Detailed guides for interacting with the SDK, writing server-side JavaScript, and configuring AI models live in [`docs/`](docs/) and inside the Admin UI behind the **"API Docs"** button. Every running instance also publishes its own reference:
+Detailed guides for interacting with the SDK, writing server-side JavaScript, and configuring AI models live in [`docs/`](docs/) and inside the Admin UI behind the **"API Docs"** button. Start with **[Query Engine v2](docs/usage/query-engine.md)** for `POST /api/v1/query` — filters, aggregates, window functions, CTEs, relation expands and the v1 migration path.
+
+Every running instance also publishes its own reference:
 
 | Endpoint | Serves |
 | :--- | :--- |

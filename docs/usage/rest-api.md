@@ -89,8 +89,13 @@ the examples above readable. Record ids are integers as well (`INTEGER PRIMARY K
 
 ## Advanced Query Endpoint
 
-`POST /api/v1/collections/{id}/query` runs a structured query rather than a single-record
-operation. The body is `AdvancedQueryRequest`:
+Two dialects share this endpoint. `POST /api/v1/query` always runs
+[Query Engine v2](query-engine.md); `POST /api/v1/collections/{id}/query` accepts both and
+picks v2 whenever the payload carries a v2 marker (`collection`, `filter`, `groupBy`,
+`orderBy`, `aggregate`, `window`, `queries`, `expand`, …). The guide explains the dispatch
+rule and the migration path.
+
+The v1 body is `AdvancedQueryRequest`:
 
 | Field | Type | Description |
 | :--- | :--- | :--- |

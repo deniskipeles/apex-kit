@@ -340,6 +340,7 @@ promises the old behaviour in the same commit.
 | `contributing.md` | setup, branch strategy, coding guidelines, testing, PR checklist | the pipeline, formatting or test commands change |
 | `admin-ui/README.md` | dashboard dev loop, checks, `static/dashboard` embedding | frontend scripts or asset wiring change |
 | `docs/usage/*` | REST/GraphQL/realtime/storage/multi-tenancy/AI, per-framework guides | an API contract or documented behaviour changes |
+| `docs/usage/query-engine.md` | the ApexQuery v2 dialect: dispatch rule, sources, filters, aggregates, windows, CTEs, expands, limits, v1 migration | a v2 field, operator, limit or exec-mode rule changes |
 | `docs/sdk/*` | typed SDK reference (`apex.collection(...)` and friends) | an SDK method, option or operator changes |
 | `crates/apexkit-vector/guide.md` | vector crate internals and caveats | embedding models or the index change |
 | `hosting/README.md` | cloud/single-node hosting, backup/restore | deployment or lifecycle behaviour changes |
@@ -480,6 +481,9 @@ SQLite backend dispatches on `is_v2_query`.
   `1=0` masks rows instead of failing the request.
 - **Expressions** use `json_extract(alias.data,'$.field')` so the partial expression
   indexes still apply, and numeric fields are `CAST(... AS REAL)` before comparison.
+- **User-facing contract** — `docs/usage/query-engine.md`. Its `json` blocks are parsed by
+  `documented_examples_parse` in `ast.rs`, so changing a payload shape without updating the
+  guide fails `cargo test`.
 
 Two traps worth remembering, both caught by the pysuite rather than `cargo test`:
 
@@ -487,3 +491,4 @@ Two traps worth remembering, both caught by the pysuite rather than `cargo test`
 | --- | --- |
 | `select: ["*"]` returns 400 `invalid identifier in '*'` | The per-collection handler injected `collection` (a v2 marker) into a v1 payload, silently switching compilers. It now injects `from` unless `is_v2_query` is true. |
 | `select` + `groupBy` returns 400 | v2 rejected the combination. It now projects `select` and groups by `groupBy` keys, matching v1. |
+| v1 payload with `system: true` returns 400 `unknown system table` | `filter` marks a payload as v2, and v2's `system` switches the *source* to a system table. The default projection already carries `id`/`created`/`updated`, so v1 callers should drop the flag (documented in the guide's migration section). |
