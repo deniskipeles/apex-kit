@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::super::context::ScriptContext;
 use crate::Db;
-use crate::query::{ApexQuery, QueryOptions};
+use crate::query::{QueryExecMode, QueryOptions};
 use crate::realtime::EventScope;
 
 fn throw_js_err<'js, T>(ctx: &Ctx<'js>, msg: &str) -> rquickjs::Result<T> {
@@ -791,14 +791,16 @@ pub fn create_db_object<'js>(
                 };
 
                 let q_json: JsonValue = q_val.and_then(|v| from_value(v).ok()).unwrap_or(json!({}));
-                let query: ApexQuery = match serde_json::from_value(q_json) {
-                    Ok(q) => q,
-                    Err(e) => {
-                        return throw_js_err(&js_ctx, &format!("Invalid query schema: {}", e));
-                    }
-                };
+                if !q_json.is_object() {
+                    return throw_js_err(&js_ctx, "Query must be an object");
+                }
 
-                let res = match db.query_engine(query).await {
+                // Scripts are the only caller allowed to use `@raw`; the engine
+                // still refuses anything that is not a read-only statement.
+                let res = match db
+                    .query_engine_with_mode(q_json, QueryExecMode::TrustedScript)
+                    .await
+                {
                     Ok(r) => r,
                     Err(e) => return throw_js_err(&js_ctx, &e.to_string()),
                 };

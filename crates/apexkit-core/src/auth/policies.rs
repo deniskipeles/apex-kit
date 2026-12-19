@@ -64,7 +64,7 @@ pub async fn check_access(
             }
         }
 
-        if preprocess_policy(&mut json_val, user, record_data, request_data, db.as_ref())
+        if preprocess_policy(&mut json_val, user, record_data, request_data, db.as_deref())
             .await
             .is_err()
         {
@@ -138,7 +138,7 @@ pub fn preprocess_policy<'a>(
     user: Option<&'a Claims>,
     record_data: Option<&'a Value>,
     request_data: Option<&'a Value>,
-    db: Option<&'a Arc<dyn Db>>,
+    db: Option<&'a dyn Db>,
 ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
     Box::pin(async move {
         let mut is_get = false;
@@ -686,8 +686,25 @@ pub async fn compile_to_sql(
     policy_string: &str,
     user: Option<&Claims>,
     request_data: Option<&Value>,
-    db: Option<Arc<dyn Db>>,
+    db: Option<&dyn Db>,
 ) -> Result<String, String> {
+    compile_to_sql_aliased(policy_string, user, request_data, None, db).await
+}
+
+/// Same as [`compile_to_sql`], but every column reference is emitted against
+/// `alias` instead of the hardcoded `records` table.
+///
+/// A v2 query can read many collections at once, so each `FROM records <alias>`
+/// needs its own policy predicate. Passing `None` reproduces the historical
+/// `records`-rooted SQL.
+pub async fn compile_to_sql_aliased(
+    policy_string: &str,
+    user: Option<&Claims>,
+    request_data: Option<&Value>,
+    alias: Option<&str>,
+    db: Option<&dyn Db>,
+) -> Result<String, String> {
+    let base = alias.unwrap_or("records");
     let policy = policy_string.trim();
     if policy == "public" || policy.is_empty() {
         return Ok("1=1".to_string());
@@ -729,13 +746,12 @@ pub async fn compile_to_sql(
             }
         }
 
-        preprocess_policy(&mut json_val, user, None, request_data, db.as_ref()).await?;
+        preprocess_policy(&mut json_val, user, None, request_data, db).await?;
 
-        let node = FilterNode::parse(&json_val);
-        let sql = if let Some(inline_sql) = node.to_inline_sql() {
-            inline_sql
-        } else {
-            "1=1".to_string() // Empty filter
+        let node = FilterNode::try_parse(&json_val)?;
+        let sql = match node.try_to_inline_sql_aliased(base)? {
+            Some(inline_sql) => inline_sql,
+            None => "1=1".to_string(), // Empty filter
         };
 
         if let Some(mode) = log_mode {
@@ -767,9 +783,13 @@ pub async fn compile_to_sql(
 
     if let Some(field_name) = policy.strip_prefix("owner:") {
         if let Some(u) = user {
+            // Owner fields store the user id as a number in JSONB, while older
+            // rows may hold it as text, so both forms have to match.
             return Ok(format!(
-                "json_extract(records.data, '$.{}') = '{}'",
+                "json_extract({}.data, '$.{}') IN ({}, '{}')",
+                base,
                 field_name.replace("'", "''"),
+                u.uid,
                 u.uid
             ));
         } else {

@@ -1009,6 +1009,14 @@ impl QueryEngineStore for CachedDb {
     ) -> std::result::Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
         self.inner.query_engine(query).await
     }
+
+    async fn query_engine_with_mode(
+        &self,
+        query: serde_json::Value,
+        mode: crate::query::QueryExecMode,
+    ) -> std::result::Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+        self.inner.query_engine_with_mode(query, mode).await
+    }
 }
 
 #[async_trait]

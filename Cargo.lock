@@ -311,6 +311,7 @@ dependencies = [
  "chrono",
  "futures",
  "http 0.2.12",
+ "indexmap 2.14.2",
  "jsonwebtoken",
  "lettre",
  "moka",

@@ -904,6 +904,18 @@ pub trait QueryEngineStore: Send + Sync {
         &self,
         query: ApexQuery,
     ) -> std::result::Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>>;
+
+    /// v2-aware entry point shared by the HTTP endpoints, policy subqueries and
+    /// QuickJS scripts.
+    ///
+    /// `mode` decides whether `@raw` is allowed, whether system tables are
+    /// reachable and whether row-level security is compiled. It is a Rust
+    /// argument on purpose: request JSON can never influence it.
+    async fn query_engine_with_mode(
+        &self,
+        query: serde_json::Value,
+        mode: crate::query::QueryExecMode,
+    ) -> std::result::Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>>;
 }
 
 /// Store operations for database connection reloading.

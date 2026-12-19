@@ -312,7 +312,7 @@ fn build_schema_sync(
                         &policy_rule,
                         claims,
                         None,
-                        Some(state.db.clone()),
+                        Some(&*state.db),
                     )
                     .await
                     .unwrap_or("1=0".to_string());
@@ -784,7 +784,7 @@ fn build_schema_sync(
                             &policy_rule,
                             claims,
                             None,
-                            Some(state.db.clone()),
+                            Some(&*state.db),
                         )
                         .await
                         .unwrap_or("1=0".to_string());
@@ -922,7 +922,7 @@ fn build_schema_sync(
                     let claims = ctx.data::<Claims>().ok();
 
                     let rls_sql =
-                        policies::compile_to_sql(&value, claims, None, Some(state.db.clone()))
+                        policies::compile_to_sql(&value, claims, None, Some(&*state.db))
                             .await
                             .map_err(|e| async_graphql::Error::new(e))?;
                     if rls_sql == "1=0" {
