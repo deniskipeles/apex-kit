@@ -57,7 +57,7 @@ pub async fn list_records(
         .unwrap_or("public");
 
     // Compile Policy to SQL
-    let rls_sql = policies::compile_to_sql(policy, claims.as_ref(), None, Some(db.clone()))
+    let rls_sql = policies::compile_to_sql(policy, claims.as_ref(), None, Some(&*db))
         .await
         .map_err(|e| AppError::UnknownError(format!("Policy Compilation Failed: {}", e)))?;
 

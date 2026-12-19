@@ -109,6 +109,10 @@ fn make_api_router() -> Router<AppState> {
             "/collections/{id}/records",
             post(records::create_record).get(records::list_records),
         )
+        // General-purpose ApexQuery endpoint. `make_api_router` is nested under
+        // /api/v1, /tenant/{id}/api/v1 and /sandbox/{id}/api/v1, so this route is
+        // available at all three prefixes.
+        .route("/query", post(sql_query::general_query_handler))
         // Advanced Query Endpoint
         .route(
             "/collections/{id}/query",
@@ -579,6 +583,7 @@ pub fn app_router(state: AppState) -> Router {
         collections::list_collections,collections::create_collection,collections::get_collection,collections::update_collection,collections::delete_collection,
         records::list_records,records::create_record,records::get_record,records::update_record,records::delete_record,
         ose::search_records,ose::instant_search_handler,
+        sql_query::general_query_handler,
         sql_query::query_records_handler,
         storage::generate_opengraph,
         storage::upload_file, storage::serve_file, storage::list_files, storage::get_file, storage::delete_file,

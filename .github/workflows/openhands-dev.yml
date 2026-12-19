@@ -65,8 +65,16 @@ jobs:
           # fails early would permanently claim the key with a partial target dir and
           # every later run would recompile the rest. Only green runs may seed it.
 
+      # Same gate as `cargo fmt --check`, but a failure prints the exact diff so
+      # the patch can be applied verbatim instead of guessed at.
       - name: Formatting (cargo fmt)
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all
+          if ! git diff --quiet; then
+            echo "::error::rustfmt reformatted files; commit the diff below"
+            git --no-pager diff
+            exit 1
+          fi
 
       - name: Check (cargo check)
         run: cargo check --workspace --all-targets

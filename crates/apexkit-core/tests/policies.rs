@@ -496,9 +496,11 @@ async fn test_policy_sql_compilation() {
     let compiled_sql = compile_to_sql(string_rule, Some(&tutor_claims), None, None)
         .await
         .unwrap();
+    // Owner ids are stored as numbers in JSONB but may appear as text in older
+    // rows, so both forms must match.
     assert_eq!(
         compiled_sql,
-        "json_extract(records.data, '$.studentId') = '50'"
+        "json_extract(records.data, '$.studentId') IN (50, '50')"
     );
 
     // Test compilation of nested logical Operators
@@ -518,11 +520,15 @@ async fn test_policy_sql_compilation() {
     // whole list as NOT (a AND NOT b) would evaluate to (NOT a) OR b and let the
     // last denied value through.
     assert!(
-        compiled_nin.contains("NOT (records.data ->> 'role' IN ('guest'"),
+        compiled_nin.contains(
+            "NOT (json_extract(records.data, '$.role') IN ('guest', CAST('guest' AS TEXT), CAST('guest' AS INTEGER)))"
+        ),
         "unexpected SQL: {compiled_nin}"
     );
     assert!(
-        compiled_nin.contains("AND NOT (records.data ->> 'role' IN ('banned'"),
+        compiled_nin.contains(
+            "AND NOT (json_extract(records.data, '$.role') IN ('banned', CAST('banned' AS TEXT), CAST('banned' AS INTEGER)))"
+        ),
         "unexpected SQL: {compiled_nin}"
     );
 
@@ -604,7 +610,7 @@ async fn test_log_directive_policies() {
     );
 
     // 2. Ensure compile_to_sql still works correctly and strips @log()
-    let compiled = compile_to_sql(policy_with_log_sql, None, None, Some(db.clone()))
+    let compiled = compile_to_sql(policy_with_log_sql, None, None, Some(db.as_ref()))
         .await
         .unwrap();
 

@@ -308,14 +308,10 @@ fn build_schema_sync(
                     let parent_user = ctx.parent_value.try_downcast_ref::<User>()?;
                     let claims = ctx.data::<Claims>().ok();
 
-                    let rls_sql = policies::compile_to_sql(
-                        &policy_rule,
-                        claims,
-                        None,
-                        Some(state.db.clone()),
-                    )
-                    .await
-                    .unwrap_or("1=0".to_string());
+                    let rls_sql =
+                        policies::compile_to_sql(&policy_rule, claims, None, Some(&*state.db))
+                            .await
+                            .unwrap_or("1=0".to_string());
                     if rls_sql == "1=0" {
                         return Ok(Some(FieldValue::owned_any(ListResult {
                             items: vec![],
@@ -780,14 +776,10 @@ fn build_schema_sync(
                         let parent_record = ctx.parent_value.try_downcast_ref::<Record>()?;
                         let claims = ctx.data::<Claims>().ok();
 
-                        let rls_sql = policies::compile_to_sql(
-                            &policy_rule,
-                            claims,
-                            None,
-                            Some(state.db.clone()),
-                        )
-                        .await
-                        .unwrap_or("1=0".to_string());
+                        let rls_sql =
+                            policies::compile_to_sql(&policy_rule, claims, None, Some(&*state.db))
+                                .await
+                                .unwrap_or("1=0".to_string());
 
                         if rls_sql == "1=0" {
                             if is_reverse_many {
@@ -921,10 +913,9 @@ fn build_schema_sync(
                 async move {
                     let claims = ctx.data::<Claims>().ok();
 
-                    let rls_sql =
-                        policies::compile_to_sql(&value, claims, None, Some(state.db.clone()))
-                            .await
-                            .map_err(|e| async_graphql::Error::new(e))?;
+                    let rls_sql = policies::compile_to_sql(&value, claims, None, Some(&*state.db))
+                        .await
+                        .map_err(|e| async_graphql::Error::new(e))?;
                     if rls_sql == "1=0" {
                         return Err(async_graphql::Error::new("Forbidden"));
                     }

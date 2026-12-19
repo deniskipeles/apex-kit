@@ -22,6 +22,7 @@ Read §1 and §2 before touching anything. Everything else is reference.
 13. [Repository layout](#13-repository-layout)
 14. [Documentation surface](#14-documentation-surface)
 15. [SQL storage invariants](#15-sql-storage-invariants)
+16. [Query engine v2](#16-query-engine-v2)
 
 ## 1. Hard rules
 
@@ -315,6 +316,8 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
 - `crates/apexkit-api` — Axum HTTP/gRPC server, GraphQL, OpenAPI; `build.rs` compiles
   `proto/replication.proto` with `protobuf-src`.
 - `crates/apexkit-core` — DB traits, scripting (rquickjs + Oxc), Tantivy search, crypto, S3.
+  Query dialects live in `query/` (`builder.rs`/`processor.rs` = v1, `v2/` = the typed
+  compiler, `filter.rs` = the shared filter DSL, `params.rs` = named parameters).
 - `crates/apexkit-vector` — Candle + `ort` embedding/vector index.
 - `admin-ui/` (`apex-kit/admin-ui/*`) — React 19 + Vite + Tailwind dashboard; all checks run
   locally (§6); `dist/` is copied into `static/dashboard/` and embedded with `rust-embed`.
@@ -452,3 +455,35 @@ and no foreign keys or triggers exist, so cascades are still done in Rust. When
 that moves into SQLite, the reverse-expand query in
 `database/sqlite/relations.rs` and the GraphQL relation expanders have to read
 `_relations` directly instead of `json_each`.
+
+## 16. Query engine v2
+
+`POST /api/v1/query` (and `POST /api/v1/collections/{id}/query`) accept a second payload
+dialect, `ApexQuery` v2. Both dialects go through `Db::query_engine_with_mode`; the
+SQLite backend dispatches on `is_v2_query`.
+
+- **AST** — `crates/apexkit-core/src/query/v2/ast.rs`. `V2Query` carries `from`/`collection`,
+  `queries` (CTEs, incl. `@recursive`), `select`, `filter`, `groupBy`, `aggregate`,
+  `having`, `window`, `orderBy`, `limit`, `offset`, `pipeline`, `expand`.
+- **Compiler** — `crates/apexkit-core/src/query/v2/compiler.rs` (`V2Compiler`) emits one
+  parameterised SQLite statement. Every user value goes through `ParamBag`, never string
+  interpolation; identifiers are validated by `is_valid_ident`.
+- **Wire format is camelCase** (`groupBy`, `orderBy`, `partitionBy`, `unionAll`); snake_case
+  is accepted as a serde alias. A field that only matches one spelling fails *silently* —
+  a query "works" but ignores the grouping or the sort. `camel_case_keys_are_accepted` in
+  `ast.rs` guards this.
+- **Exec mode is a Rust argument, never JSON.** `QueryExecMode::{HttpApi, PolicySubquery,
+  TrustedScript}`. `@raw` and RLS bypass exist only for `TrustedScript`, and `$db.query`
+  additionally requires a read-only statement.
+- **RLS is compiled per collection** into an `{ALIAS}` template and applied to every
+  `FROM records <alias>`, so joins and CTE steps are filtered too. A non-root predicate of
+  `1=0` masks rows instead of failing the request.
+- **Expressions** use `json_extract(alias.data,'$.field')` so the partial expression
+  indexes still apply, and numeric fields are `CAST(... AS REAL)` before comparison.
+
+Two traps worth remembering, both caught by the pysuite rather than `cargo test`:
+
+| Symptom | Cause |
+| --- | --- |
+| `select: ["*"]` returns 400 `invalid identifier in '*'` | The per-collection handler injected `collection` (a v2 marker) into a v1 payload, silently switching compilers. It now injects `from` unless `is_v2_query` is true. |
+| `select` + `groupBy` returns 400 | v2 rejected the combination. It now projects `select` and groups by `groupBy` keys, matching v1. |

@@ -239,3 +239,165 @@ async fn sql_query_engine_aggregation() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/query (ApexQuery v2)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn general_query_endpoint_groups_and_aggregates() {
+    let (dir, state, app) = fresh_app("gen_q_group").await;
+    let token = admin_token(&state).await;
+    create_posts_collection(&state).await;
+    seed(&app, &token, 3).await;
+
+    let (status, body) = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/v1/query",
+            &json!({
+                "collection": "posts",
+                "groupBy": ["views"],
+                "aggregate": {
+                    "rows": { "$count": "id" },
+                    "total": { "$sum": "views" }
+                },
+                "orderBy": [{ "views": "asc" }]
+            }),
+            Some(&token),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "v2 grouping failed: {body}");
+    let rows = body.as_array().expect("query must return rows");
+    assert_eq!(rows.len(), 3, "one group per distinct view count: {body}");
+    assert_eq!(rows[0]["rows"], json!(1));
+    assert_eq!(rows[0]["total"], json!(0.0));
+    assert_eq!(rows[2]["total"], json!(2.0));
+}
+
+#[tokio::test]
+async fn general_query_endpoint_runs_cte_pipeline() {
+    let (dir, state, app) = fresh_app("gen_q_cte").await;
+    let token = admin_token(&state).await;
+    create_posts_collection(&state).await;
+    seed(&app, &token, 3).await;
+
+    let (status, body) = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/v1/query",
+            &json!({
+                "queries": {
+                    "ranked": {
+                        "collection": "posts",
+                        "select": { "id": "id", "views": "views" }
+                    }
+                },
+                "collection": { "@ref": "ranked" },
+                "select": ["id", "views"],
+                "orderBy": [{ "views": "desc" }],
+                "limit": 2
+            }),
+            Some(&token),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "v2 CTE failed: {body}");
+    let rows = body.as_array().expect("query must return rows");
+    assert_eq!(rows.len(), 2, "limit must apply: {body}");
+    assert_eq!(rows[0]["views"], json!(2));
+}
+
+#[tokio::test]
+async fn general_query_endpoint_supports_nin_over_cte() {
+    let (dir, state, app) = fresh_app("gen_q_nin").await;
+    let token = admin_token(&state).await;
+    create_posts_collection(&state).await;
+    seed(&app, &token, 3).await;
+
+    let (status, body) = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/v1/query",
+            &json!({
+                "queries": {
+                    "high": {
+                        "collection": "posts",
+                        "select": { "id": "id" },
+                        "filter": { "views": { "$gt": 1 } }
+                    }
+                },
+                "collection": "posts",
+                "select": ["title", "views"],
+                "filter": { "id": { "$nin": { "@ref": "high" } } },
+                "orderBy": [{ "views": "asc" }]
+            }),
+            Some(&token),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "v2 $nin(@ref) failed: {body}");
+    let rows = body.as_array().expect("query must return rows");
+    assert_eq!(rows.len(), 2, "only views <= 1 must survive: {body}");
+}
+
+#[tokio::test]
+async fn general_query_endpoint_rejects_raw() {
+    let (dir, state, app) = fresh_app("gen_q_raw").await;
+    let token = admin_token(&state).await;
+    create_posts_collection(&state).await;
+
+    let (status, body) = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/v1/query",
+            &json!({
+                "collection": "posts",
+                "select": { "leak": { "@raw": { "sql": "SELECT 1" } } }
+            }),
+            Some(&token),
+        ),
+    )
+    .await;
+
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "@raw must be rejected: {body}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn general_query_endpoint_requires_a_source() {
+    let (dir, state, app) = fresh_app("gen_q_src").await;
+    let token = admin_token(&state).await;
+
+    let (status, body) = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/v1/query",
+            &json!({ "limit": 5 }),
+            Some(&token),
+        ),
+    )
+    .await;
+
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "source is required: {body}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
