@@ -23,6 +23,62 @@ Inside a script, you have access to powerful global objects:
 | **`$cache`** | High-speed, ephemeral Key-Value store. |
 | **`$fs`** | Interact with the file storage system. |
 
+## Node.js Modules
+
+Scripts are ES modules, so `import` works the way it does in Node. The modules
+below are provided by the sandbox; nothing here touches the host machine.
+
+| Import | What you get |
+| :--- | :--- |
+| `node:path`, `node:url`, `node:util`, `node:events` | the usual helpers |
+| `node:buffer` | `Buffer`, `atob`, `btoa` |
+| `node:crypto` | `createHash`, `createHmac`, `randomBytes`, `randomUUID`, `webcrypto` |
+| `node:stream/web` | `ReadableStream`, `WritableStream`, `TransformStream` |
+| `node:process` | a frozen shim: `env.NODE_ENV`, `nextTick`, `hrtime`, `version` |
+| `node:fs` / `node:fs/promises` | the sandboxed file API, async only |
+
+`node:` is optional (`import path from "path"` is the same thing). The host
+modules are refused with a clear error instead of a bare module-not-found:
+`child_process`, `net`, `http`, `http2`, `dgram`, `dns`, `vm`, `worker_threads`,
+`cluster`, `tls`, `inspector` and friends.
+
+```javascript
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+export default async function(req) {
+  const file = path.join("reports", "latest.txt");
+  await writeFile(file, "generated " + new Date().toISOString());
+  return new Response({ file, body: await readFile(file, "utf8") });
+}
+```
+
+`fs` is async only: the `…Sync` calls throw with a message pointing at the
+promise API, because a blocked thread would stall the whole server.
+
+## Network Policy
+
+`fetch` and `$http` refuse reserved address space. Root scripts may call
+anything; tenant and sandbox scripts may only call public addresses plus the
+ApexKit port they are running on.
+
+Blocked: loopback (`127.0.0.0/8`, `::1`), private LANs (`10/8`, `172.16/12`,
+`192.168/16`), link-local and cloud metadata (`169.254.169.254`), CGNAT
+(`100.64/10`), IPv6 ULA and link-local, and `localhost`/`.local`/`.lan`/
+`.internal` names. The check runs before the request, again on the DNS answer,
+and again on every redirect, so a public host cannot bounce you into the
+metadata endpoint.
+
+Two environment variables tune the policy for the whole instance:
+
+| Variable | Effect |
+| :--- | :--- |
+| `APEXKIT_NET_DENY` | matching hosts are always refused, root scripts included. |
+| `APEXKIT_NET_ALLOW` | when set and non-empty, it is a whitelist: only matching hosts are reachable, public or private. Leave it unset to allow public traffic. |
+
+Both take comma-separated host suffixes (`example.com` also matches
+`api.example.com`, `*.example.com` is accepted). Deny wins over allow.
+
 ## Example: Stripe Webhook Handler
 
 ```javascript
@@ -75,6 +131,7 @@ Edge Functions run in a **completely isolated sandbox**. They cannot:
 - Access the host filesystem directly.
 - Execute arbitrary system commands (unless specifically enabled via `$cmd` for Root scripts).
 - Access memory of other scripts or the main Rust process.
+- Reach private networks or cloud metadata endpoints (see Network Policy).
 
 ## Performance
-Because scripts run in-process using the Boa engine, there is **zero cold start time**. Requests are handled with sub-millisecond overhead compared to native code.
+Because scripts run in-process using QuickJS, there is **zero cold start time**. Requests are handled with sub-millisecond overhead compared to native code.
