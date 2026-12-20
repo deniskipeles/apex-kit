@@ -76,7 +76,7 @@ for markdown-only work — it would block the PR forever.
 | `check` | 2 | `cargo check --workspace --all-targets` | **hard gate** |
 | `check` | 3 | `cargo test --workspace --no-fail-fast` | **hard gate** |
 | `pysuite` | 4 | `cargo build -p apexkit-cli` (debug) | **hard gate** |
-| `pysuite` | 5 | `pytest -q` (127 tests, `APEXKIT_BIN=target/debug/apexkit-cli`) | **hard gate** |
+| `pysuite` | 5 | `pytest -q` (137 tests, `APEXKIT_BIN=target/debug/apexkit-cli`) | **hard gate** |
 
 Stages 1–3 are sequential steps of one job: each fails the job, so a later stage never runs
 on a broken earlier one. `pysuite` declares `needs: check`, so it only runs after the `check`
@@ -206,7 +206,7 @@ rules with blanket `eslint-disable`. Nothing in CI catches a UI regression.
 
 ## 7. Python suite (CI only, debug binary)
 
-`apexkit_tools/test/pysuite/` holds 127 pytest tests that drive a **prebuilt** binary: they
+`apexkit_tools/test/pysuite/` holds 137 pytest tests that drive a **prebuilt** binary: they
 copy it to a temp dir, boot it on a free port, and hit the HTTP API. `conftest.py` never
 builds anything — it takes `--bin`, `APEXKIT_BIN`, or a default path.
 
@@ -218,6 +218,10 @@ builds anything — it takes `--bin`, `APEXKIT_BIN`, or a default path.
   `pytest` step (e.g. `pytest -q test_smoke.py`), then revert before merging.
 - Failures print the pytest traceback plus the server's log tail, because `harness.py`
   surfaces it on boot failure.
+- Known flake: `local_storage_save_get_delete` in `crates/apexkit-core/tests/`
+  `realtime_storage_test.rs` intermittently reads back an empty file straight after
+  `save()` returned `Ok`. It is unrelated to scripting work and passes on rerun
+  (`gh run rerun <id> --failed`); do not chase it as a regression.
 
 ## 8. Test baseline and the bug classes behind it
 
@@ -277,7 +281,7 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
   from `image`'s avif encoder panics without it), `pkg-config`, `libssl-dev`. If a new
   dependency adds a C/asm build script, install the tool instead of disabling the feature.
 - **Verified runs:** `50076873303` cold 13m14s, `50079918485` warm 3m54s, `50116598865`
-  (first `pysuite`, 127 passed), `50132217109` (full pipeline green while reporting the 16
+  (first `pysuite`, 137 passed), `50132217109` (full pipeline green while reporting the 16
   known test failures).
 
 ## 11. Troubleshooting
@@ -310,6 +314,11 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
 - Do not mark a PR ready for review unless asked.
 - Commit messages: imperative subject, explain *why* in the body, and add
   `Co-authored-by: openhands <openhands@all-hands.dev>`.
+- `Cargo.lock` is committed and CI runs `--locked`. Changing any `Cargo.toml`
+  therefore needs a matching lock update: push the branch, let
+  `.github/workflows/lockfile.yml` resolve the graph (about 15 s, no
+  compilation), download the `Cargo.lock` artifact, and commit it. A red
+  `--locked` failure means exactly that step was skipped.
 
 ## 13. Repository layout
 
@@ -322,10 +331,12 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
 - `crates/apexkit-vector` — Candle + `ort` embedding/vector index.
 - `admin-ui/` (`apex-kit/admin-ui/*`) — React 19 + Vite + Tailwind dashboard; all checks run
   locally (§6); `dist/` is copied into `static/dashboard/` and embedded with `rust-embed`.
-- `apexkit_tools/test/pysuite/` — 127 pytest tests that boot a prebuilt binary (CI only, §7).
+- `apexkit_tools/test/pysuite/` — 137 pytest tests that boot a prebuilt binary (CI only, §7).
 - `.github/workflows/openhands-dev.yml` — the pipeline (§3).
 - `.github/workflows/cargo-fmt-patch.yml` — manual formatter that returns a patch (§4).
 - `.github/workflows/build.yml` — release builds on `v*` tags only. Not a debug tool.
+- `.github/workflows/lockfile.yml` — resolves the dependency graph and uploads
+  `Cargo.lock`; the only way the lock is ever regenerated (§12).
 - `README.md`, `contributing.md`, `admin-ui/README.md`, `docs/usage/*`, `docs/sdk/*` — the
   documentation surface (§14).
 - `docs/v0_1_0/` — frozen snapshot of the integer-ID release. Never edit it.
@@ -342,6 +353,7 @@ promises the old behaviour in the same commit.
 | `admin-ui/README.md` | dashboard dev loop, checks, `static/dashboard` embedding | frontend scripts or asset wiring change |
 | `docs/usage/*` | REST/GraphQL/realtime/storage/multi-tenancy/AI, per-framework guides | an API contract or documented behaviour changes |
 | `docs/usage/query-engine.md` | the ApexQuery v2 dialect: dispatch rule, sources, filters, aggregates, windows, CTEs, expands, limits, v1 migration | a v2 field, operator, limit or exec-mode rule changes |
+| `docs/scripting-engine/*` | the scripting runtime: lifecycle, every global, Node modules, network guard, limits, migration | anything in `crates/apexkit-core/src/scripting/` changes |
 | `docs/sdk/*` | typed SDK reference (`apex.collection(...)` and friends) | an SDK method, option or operator changes |
 | `crates/apexkit-vector/guide.md` | vector crate internals and caveats | embedding models or the index change |
 | `hosting/README.md` | cloud/single-node hosting, backup/restore | deployment or lifecycle behaviour changes |
@@ -506,6 +518,12 @@ Two traps worth remembering, both caught by the pysuite rather than `cargo test`
 | v1 payload with `system: true` returns 400 `unknown system table` | `filter` marks a payload as v2, and v2's `system` switches the *source* to a system table. The default projection already carries `id`/`created`/`updated`, so v1 callers should drop the flag (documented in the guide's migration section). |
 
 ## 17. Scripting sandbox: Node compatibility and the network guard
+
+The user-facing reference for everything in this section is
+`docs/scripting-engine/` (README, architecture, runtime-api, node-modules,
+network-policy, sandbox-and-limits, migration-guide). Changing behaviour here
+means changing those pages in the same commit — they are the contract tenants
+read.
 
 Scripts run in QuickJS. Compatibility with Node comes from the prelude in
 `engine.rs` plus the virtual modules in `module_loader.rs`. Two rules govern

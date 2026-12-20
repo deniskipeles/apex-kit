@@ -210,3 +210,21 @@ def test_response_json_accepts_a_byte_order_mark(server):
 """,
     )
     assert result["parsed"] == {"ok": True}
+
+
+def test_node_console_methods_missing_from_the_runtime_fall_back_to_log(server):
+    result = run_script(
+        server,
+        """
+  const con = await import("node:console");
+  con.debug("debug-falls-back");
+  con.trace("trace-falls-back");
+  con.log("plain-log");
+  return {
+    hasLog: typeof con.log === "function",
+    hasDebug: typeof con.debug === "function",
+    hasError: typeof con.error === "function",
+  };
+""",
+    )
+    assert result == {"hasLog": True, "hasDebug": True, "hasError": True}

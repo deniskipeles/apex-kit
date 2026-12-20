@@ -77,7 +77,7 @@ jobs:
           fi
 
       - name: Check (cargo check)
-        run: cargo check --workspace --all-targets
+        run: cargo check --workspace --all-targets --locked
 
       # --no-fail-fast: report every failing test binary in one run instead of
       # stopping at the first, so a single iteration shows the full failure set.
@@ -85,7 +85,7 @@ jobs:
       # Hard gate: the baseline is green, so a red test stage blocks pysuite and
       # the merge, as it should.
       - name: Tests (cargo test)
-        run: cargo test --workspace --no-fail-fast
+        run: cargo test --workspace --no-fail-fast --locked
 
   pysuite:
     name: Python suite (debug binary)
@@ -120,7 +120,7 @@ jobs:
 
       # Debug, never release: the suite only needs a working binary to boot.
       - name: Build debug binary
-        run: cargo build -p apexkit-cli
+        run: cargo build -p apexkit-cli --locked
 
       - name: Verify the binary
         run: |
