@@ -35,8 +35,9 @@ Read §1 and §2 before touching anything. Everything else is reference.
    This workspace OOMs the box (`signal: 9`) or fills the disk before it finishes.
 3. **Never build release while debugging.** Release takes 30+ minutes and tells you nothing
    that `cargo check` or a debug build does not.
-4. **All Rust compilation and every test that runs the binary happen on GitHub Actions.**
-   Push, watch, read the log, fix. That is the whole loop.
+4. **All Rust compilation and every test that runs the binary happen on GitHub Actions**
+   (`.github/workflows/openhands-dev.yml`, "OpenHands Rust Check"). Push, watch the run,
+   read the log, fix. That is the whole loop; §5 has the commands.
 5. **Python tests run against the *debug* binary, never release.**
 6. **Never make the suite look green by adding `#[ignore]`, deleting assertions, or
    loosening them silently.** If you quarantine a test, say so explicitly in the commit and
