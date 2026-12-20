@@ -90,6 +90,14 @@ llrt_path = { git = "https://github.com/awslabs/llrt.git", tag = "v0.9.0-beta" }
 llrt_stream_web = { git = "https://github.com/awslabs/llrt.git", tag = "v0.9.0-beta" }
 llrt_url = { git = "https://github.com/awslabs/llrt.git", tag = "v0.9.0-beta" }
 llrt_util = { git = "https://github.com/awslabs/llrt.git", tag = "v0.9.0-beta" }
+
+# llrt_crypto is written against rsa 0.10.0-rc.18 + pkcs1 0.8.0-rc.4. Later
+# releases of both made `pkcs1::RsaPublicKey` generic over the uint type, so
+# llrt_crypto stops compiling ("type annotations needed"). Pin the pair; drop
+# the pins once LLRT catches up.
+rsa = { version = "=0.10.0-rc.18", default-features = false }
+pkcs1 = { version = "=0.8.0-rc.4", default-features = false }
+
 # --- ARCHIVE MANAGER ---
 zip = { version = "0.6", default-features = false, features = ["deflate"] }
 walkdir = "2.4"
