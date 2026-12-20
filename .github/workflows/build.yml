@@ -66,7 +66,7 @@ jobs:
             features: ""
             ext: ""
             archive: tar.gz
-            tool: cargo
+            tool: cargo build
           - triple: x86_64-unknown-linux-gnu
             os: ubuntu-latest
             profile: release-small
@@ -74,7 +74,7 @@ jobs:
             features: ""
             ext: ""
             archive: tar.gz
-            tool: cargo
+            tool: cargo build
           - triple: x86_64-unknown-linux-musl
             os: ubuntu-latest
             profile: release
@@ -114,7 +114,7 @@ jobs:
             features: "--no-default-features"
             ext: ".exe"
             archive: zip
-            tool: cargo
+            tool: cargo build
           - triple: x86_64-pc-windows-msvc
             os: windows-latest
             profile: release-small
@@ -122,7 +122,7 @@ jobs:
             features: "--no-default-features"
             ext: ".exe"
             archive: zip
-            tool: cargo
+            tool: cargo build
           - triple: aarch64-apple-darwin
             os: macos-15
             profile: release
@@ -130,7 +130,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
-            tool: cargo
+            tool: cargo build
           - triple: aarch64-apple-darwin
             os: macos-15
             profile: release-small
@@ -138,7 +138,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
-            tool: cargo
+            tool: cargo build
           - triple: x86_64-apple-darwin
             os: macos-15-intel
             profile: release
@@ -146,7 +146,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
-            tool: cargo
+            tool: cargo build
           - triple: x86_64-apple-darwin
             os: macos-15-intel
             profile: release-small
@@ -154,7 +154,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
-            tool: cargo
+            tool: cargo build
 
     steps:
       - uses: actions/checkout@v4
