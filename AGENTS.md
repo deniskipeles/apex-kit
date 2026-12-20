@@ -310,6 +310,11 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
 - Do not mark a PR ready for review unless asked.
 - Commit messages: imperative subject, explain *why* in the body, and add
   `Co-authored-by: openhands <openhands@all-hands.dev>`.
+- `Cargo.lock` is committed and CI runs `--locked`. Changing any `Cargo.toml`
+  therefore needs a matching lock update: push the branch, let
+  `.github/workflows/lockfile.yml` resolve the graph (about 15 s, no
+  compilation), download the `Cargo.lock` artifact, and commit it. A red
+  `--locked` failure means exactly that step was skipped.
 
 ## 13. Repository layout
 
@@ -326,6 +331,8 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
 - `.github/workflows/openhands-dev.yml` — the pipeline (§3).
 - `.github/workflows/cargo-fmt-patch.yml` — manual formatter that returns a patch (§4).
 - `.github/workflows/build.yml` — release builds on `v*` tags only. Not a debug tool.
+- `.github/workflows/lockfile.yml` — resolves the dependency graph and uploads
+  `Cargo.lock`; the only way the lock is ever regenerated (§12).
 - `README.md`, `contributing.md`, `admin-ui/README.md`, `docs/usage/*`, `docs/sdk/*` — the
   documentation surface (§14).
 - `docs/v0_1_0/` — frozen snapshot of the integer-ID release. Never edit it.
