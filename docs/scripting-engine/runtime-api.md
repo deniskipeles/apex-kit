@@ -294,9 +294,10 @@ into another tenant's channel.
 ### `$root` (root only)
 
 Administration: `createTenant`, `updateTenant`, `deleteTenant`, `listTenants`,
-`getTenantDiskUsage`, the same five for sandboxes, `createKey`, `updateKey`,
-`deleteKey`, `listKeys`, and `$root.db` for cross-scope queries. The object is
-not even defined outside the root scope.
+`getTenantDiskUsage`; `createSandbox`, `updateSandbox`, `deleteSandbox`,
+`getSandboxDiskUsage`; `createKey`, `updateKey`, `deleteKey`, `listKeys`; and
+`$root.db` for cross-scope queries. The object is not even defined outside the
+root scope — it is set to `null` at registration.
 
 ### `$wasm`
 

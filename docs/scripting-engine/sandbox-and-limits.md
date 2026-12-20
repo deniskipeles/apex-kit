@@ -27,7 +27,7 @@ that anything which could stall the event loop is either absent or throws.
 | `$env.get` secrets | ✅ | ✅ | The only supported secret route |
 | `$cache`, `$ai`, `$queue`, `$run`, `$mail`, `$realtime` | ✅ | ✅ | `$run` respects script visibility |
 | `$cmd` (spawn processes) | ✅ | ❌ throws | Root only |
-| `$root` (tenants, sandboxes, keys) | ✅ | ❌ undefined | Root only |
+| `$root` (tenants, sandboxes, keys) | ✅ | ❌ `null` | Root only |
 | `process.env` | static stub | static stub | Never contains host environment |
 | `process.exit` | throws | throws | Cannot terminate the process |
 | `child_process`, `net`, `tls`, `dns`, `vm`, `worker_threads`, `cluster`, `os`, `zlib`, `stream` | ❌ | ❌ | Blocked imports, explicit error |
