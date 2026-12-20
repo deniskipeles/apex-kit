@@ -407,7 +407,8 @@ impl ApexKit {
     ) -> std::result::Result<i64, Box<dyn std::error::Error + Send + Sync>> {
         let col = {
             let conn = self.get_data_read().await;
-            let mut stmt = conn.prepare("SELECT _id,_name,_schema FROM _collections WHERE _id = ?1")?;
+            let mut stmt =
+                conn.prepare("SELECT _id,_name,_schema FROM _collections WHERE _id = ?1")?;
             let mut rows = stmt.query(rusqlite::params![collection_id])?;
             if let Some(row) = rows.next()? {
                 Some(row_to_collection(row)?)
