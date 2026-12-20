@@ -562,3 +562,17 @@ has no DNS or per-hop guard. Known gap, documented in
 Unit tests live in `http.rs::net_policy_tests`; end-to-end coverage (virtual
 modules, blocked modules, blocked schemes, BOM handling) is in
 `apexkit_tools/test/pysuite/test_scripting_sandbox.py`.
+
+### CI notes
+
+`.github/workflows/openhands-dev.yml` is the only place Rust gets compiled.
+The order is fmt -> check -> tests, and `cargo fmt --check` runs first, so a
+formatting diff hides every compile error: apply the printed diff and push
+before reading anything else. A cold run takes about 21 min for the Rust job
+and 18 min for the pysuite job; the cache stores registry and git sources only,
+not build artifacts.
+
+`cargo check` needs `rsa = "=0.10.0-rc.18"` and `pkcs1 = "=0.8.0-rc.4"` pinned
+in `crates/apexkit-core/Cargo.toml`. Newer releases make
+`pkcs1::RsaPublicKey` generic over the uint type and `llrt_crypto` stops
+compiling with "type annotations needed".
