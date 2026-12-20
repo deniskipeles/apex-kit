@@ -66,6 +66,7 @@ jobs:
             features: ""
             ext: ""
             archive: tar.gz
+            tool: cargo
           - triple: x86_64-unknown-linux-gnu
             os: ubuntu-latest
             profile: release-small
@@ -73,6 +74,7 @@ jobs:
             features: ""
             ext: ""
             archive: tar.gz
+            tool: cargo
           - triple: x86_64-unknown-linux-musl
             os: ubuntu-latest
             profile: release
@@ -80,6 +82,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
+            tool: cargo zigbuild
           - triple: x86_64-unknown-linux-musl
             os: ubuntu-latest
             profile: release-small
@@ -87,6 +90,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
+            tool: cargo zigbuild
           - triple: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
             profile: release
@@ -94,6 +98,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
+            tool: cargo zigbuild
           - triple: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
             profile: release-small
@@ -101,6 +106,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
+            tool: cargo zigbuild
           - triple: x86_64-pc-windows-msvc
             os: windows-latest
             profile: release
@@ -108,6 +114,7 @@ jobs:
             features: "--no-default-features"
             ext: ".exe"
             archive: zip
+            tool: cargo
           - triple: x86_64-pc-windows-msvc
             os: windows-latest
             profile: release-small
@@ -115,6 +122,7 @@ jobs:
             features: "--no-default-features"
             ext: ".exe"
             archive: zip
+            tool: cargo
           - triple: aarch64-apple-darwin
             os: macos-15
             profile: release
@@ -122,6 +130,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
+            tool: cargo
           - triple: aarch64-apple-darwin
             os: macos-15
             profile: release-small
@@ -129,6 +138,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
+            tool: cargo
           - triple: x86_64-apple-darwin
             os: macos-15-intel
             profile: release
@@ -136,6 +146,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
+            tool: cargo
           - triple: x86_64-apple-darwin
             os: macos-15-intel
             profile: release-small
@@ -143,6 +154,7 @@ jobs:
             features: "--no-default-features"
             ext: ""
             archive: tar.gz
+            tool: cargo
 
     steps:
       - uses: actions/checkout@v4
@@ -160,18 +172,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake pkg-config perl nasm clang libclang-dev ninja-build musl-tools
-          if [ "${{ matrix.triple }}" = "aarch64-unknown-linux-musl" ]; then
-            {
-              echo "CC_aarch64_unknown_linux_musl=musl-gcc"
-              echo "AR_aarch64_unknown_linux_musl=ar"
-              echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc"
-            } >> "$GITHUB_ENV"
-          fi
+
+      - name: Set up protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          version: "27.1"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point the build at the installed protoc
+        shell: bash
+        run: |
+          echo "PROTOC=protoc" >> "$GITHUB_ENV"
+          protoc --version
+
+      - name: Install build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install nasm
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.triple }}
+
+      - name: Install zig for musl targets
+        if: contains(matrix.triple, 'musl')
+        run: |
+          set -euo pipefail
+          ZIG_VERSION=0.13.0
+          curl -sSL "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-$(uname -m)-${ZIG_VERSION}.tar.xz" \
+            -o /tmp/zig.tar.xz
+          sudo tar -xJf /tmp/zig.tar.xz -C /opt
+          sudo ln -sf "/opt/zig-linux-$(uname -m)-${ZIG_VERSION}/zig" /usr/local/bin/zig
+          zig version
+          cargo install cargo-zigbuild --version 0.23.1 --locked
 
       - name: Cache Cargo registry, git deps and target dir
         uses: Swatinem/rust-cache@v2
@@ -189,8 +222,15 @@ jobs:
       - name: Build ${{ matrix.triple }} (${{ matrix.profile }})
         shell: bash
         run: |
-          cargo build --locked --profile ${{ matrix.profile }} \
+          ${{ matrix.tool }} --locked --profile ${{ matrix.profile }} \
             --target ${{ matrix.triple }} -p apexkit-cli ${{ matrix.features }}
+
+      # Every job here builds on its own architecture, so the binary can be run
+      # to prove it links and starts rather than merely existing.
+      - name: Smoke test the binary
+        shell: bash
+        run: |
+          "target/${{ matrix.triple }}/${{ matrix.profile }}/apexkit-cli${{ matrix.ext }}" --version
 
       - name: Package
         shell: bash
@@ -215,12 +255,6 @@ jobs:
           fi
           rm -f "apexkit${{ matrix.ext }}"
           ls -lh
-
-      # Every job here builds on its own architecture, so the binary can be run
-      # to prove it links and starts rather than merely existing.
-      - name: Smoke test the binary
-        shell: bash
-        run: ./dist/apexkit${{ matrix.ext }} --version
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

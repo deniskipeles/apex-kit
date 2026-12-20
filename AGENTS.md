@@ -629,8 +629,18 @@ the runner has MSVC, and mingw was only ever a workaround for cross-compiling fr
   with all 12 archives plus `checksums.txt`. That public repo is the download URL in the
   README. `HF_TOKEN` is **not** configured, so the Hugging Face dataset is stale; do not
   point README links at it.
+- **Toolchains the matrix needs:**
+  - `protoc` comes from `arduino/setup-protoc` and is exported as `PROTOC=protoc`.
+    `crates/apexkit-api/build.rs` only falls back to `protobuf_src::protoc()` when `PROTOC`
+    is unset, because building protobuf's C++ on Windows MSVC fails with an abseil
+    `RuntimeLibrary` mismatch (`MDd` vs `MTd`). Setting it also removes that C++ build from
+    every job.
+  - musl targets build with `cargo zigbuild` (zig 0.13.0). `tokenizers` pulls `esaxx-rs`,
+    which is C++ and needs `musl-g++`; Debian has no musl C++ toolchain, and mixing glibc
+    libstdc++ into a static musl binary does not link. Zig supplies the whole musl toolchain.
+  - macOS needs `nasm` (`rav1e` panics without it on x86_64); Linux installs it too.
 - **Cost:** a cold matrix run is roughly an hour of wall clock (12 parallel jobs, vendored
-  OpenSSL plus protobuf C++ dominate). Never iterate on a release run to debug Rust; use
+  OpenSSL dominates). Never iterate on a release run to debug Rust; use
   `OpenHands Rust Check` for that.
 - **OpenGraph fonts:** the renderer loads only the two Roboto faces it downloads itself and
   no longer scans host fonts, so images are identical on every OS. If the download fails it
