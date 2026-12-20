@@ -422,7 +422,8 @@ pub async fn generate_opengraph(
         }
 
         let mut opt = Options::default();
-        if fontdb.faces().next().is_some() {
+        let roboto_loaded = fontdb.faces().next().is_some();
+        if roboto_loaded {
             fontdb.set_sans_serif_family("Roboto");
             fontdb.set_serif_family("Roboto");
             fontdb.set_monospace_family("Roboto");
@@ -430,15 +431,15 @@ pub async fn generate_opengraph(
         } else {
             tracing::warn!("OpenGraph: Roboto unavailable, falling back to system fonts");
             fontdb.load_system_fonts();
-            if let Some(family) = fontdb
+            let fallback = fontdb
                 .faces()
                 .next()
-                .and_then(|face| face.families.first().map(|(name, _)| name.clone()))
-            {
+                .and_then(|face| face.families.first().map(|(name, _)| name.clone()));
+            if let Some(family) = fallback {
+                opt.font_family = family.clone();
                 fontdb.set_sans_serif_family(family.clone());
                 fontdb.set_serif_family(family.clone());
                 fontdb.set_monospace_family(family);
-                opt.font_family = family;
             }
         }
         opt.fontdb = Arc::new(fontdb);
