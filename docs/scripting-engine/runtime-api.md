@@ -250,10 +250,23 @@ embedding provider and is metered.
 
 ### `$queue`
 
-`$queue.spawn(fnOrSource, options?)` → pid, `$queue.status(pid)`,
-`$queue.result(pid)`. A function is serialised from its source text, so it must
-be self-contained — closure variables do not travel with it. Queued jobs run
-outside the scope concurrency semaphore.
+```typescript
+const { pid } = await $queue.spawn(
+  `export default async function () { await $db.records.create("log", { at: Date.now() }); }`,
+  { timeoutMs: 60_000, args: { orderId: "abc" } }
+);
+
+await $queue.status(pid);   // "queued" | "running" | "completed" | "failed" | "timed_out"
+await $queue.result(pid);
+```
+
+`spawn` takes the **source text** of a module, not a function value: a closure
+would carry references the job cannot resolve in its fresh runtime. Pass data
+through `args` instead of capturing it.
+
+Jobs run outside the scope concurrency semaphore, with their own limits:
+`QUEUE_JOB_DEFAULT_TIMEOUT_MS` (5 min), `QUEUE_JOB_MAX_TIMEOUT_MS` (20 min),
+`QUEUE_WINDOW_SECS` (3600), and `QUEUE_MAX_CPU_SECS_PER_WINDOW` (1200).
 
 ### `$run`
 
