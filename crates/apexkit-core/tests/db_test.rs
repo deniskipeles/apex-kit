@@ -372,3 +372,55 @@ async fn test_database_audit_logs() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn legacy_data_names_are_renamed_in_place() {
+    let dir = generate_temp_dir();
+    let data = Connection::open(dir.join("data.db")).unwrap();
+
+    // The pre-rename shape: bare table and column names.
+    data.execute_batch(
+        "CREATE TABLE collections (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, schema JSON, index_key TEXT UNIQUE);
+         CREATE TABLE records (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id INTEGER NOT NULL, data JSONB NOT NULL, created DATETIME DEFAULT CURRENT_TIMESTAMP, updated DATETIME DEFAULT CURRENT_TIMESTAMP);
+         CREATE INDEX idx_records_collection ON records(collection_id, id DESC);
+         INSERT INTO collections (name) VALUES ('posts');
+         INSERT INTO records (collection_id, data) VALUES (1, '{\"title\":\"kept\"}');",
+    )
+    .unwrap();
+
+    apexkit_core::database::sqlite::setup::setup_data(&data).unwrap();
+
+    let name: String = data
+        .query_row("SELECT _name FROM _collections WHERE _id = 1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(name, "posts");
+
+    let (id, title): (i64, String) = data
+        .query_row(
+            "SELECT _id, json_extract(_data, '$.title') FROM _records WHERE _collection_id = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((id, title.as_str()), (1, "kept"));
+
+    let legacy: i64 = data
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'collections')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(legacy, 0, "old table names must be gone");
+
+    // A second boot must be a no-op.
+    apexkit_core::database::sqlite::setup::setup_data(&data).unwrap();
+    let rows: i64 = data
+        .query_row("SELECT COUNT(*) FROM _records", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

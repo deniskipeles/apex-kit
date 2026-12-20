@@ -18,10 +18,10 @@ impl DashboardStore for ApexKit {
         let vec_conn = self.get_vector_read().await;
 
         let collections_count: i64 = data_conn
-            .query_row("SELECT COUNT(*) FROM collections", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM _collections", [], |r| r.get(0))
             .unwrap_or(0);
         let total_records: i64 = data_conn
-            .query_row("SELECT COUNT(*) FROM records", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM _records", [], |r| r.get(0))
             .unwrap_or(0);
         let total_vectors: i64 = vec_conn
             .query_row("SELECT COUNT(*) FROM vectors", [], |r| r.get(0))
@@ -61,7 +61,7 @@ impl DashboardStore for ApexKit {
         // --- Calculate Index Sizes ---
         let mut index_sizes = Vec::new();
         let mut col_map = std::collections::HashMap::new();
-        if let Ok(mut stmt_cm) = data_conn.prepare("SELECT id, name FROM collections") {
+        if let Ok(mut stmt_cm) = data_conn.prepare("SELECT _id, _name FROM _collections") {
             if let Ok(mut rows_cm) = stmt_cm.query([]) {
                 while let Some(row) = rows_cm.next().unwrap_or(None) {
                     if let (Ok(id), Ok(name)) = (row.get::<_, i64>(0), row.get::<_, String>(1)) {
@@ -116,7 +116,7 @@ impl DashboardStore for ApexKit {
 
         // --- Top Collections Breakdown ---
         let mut top_collections = Vec::new();
-        let query = "SELECT c.name, COUNT(r.id) as cnt FROM collections c LEFT JOIN records r ON c.id = r.collection_id GROUP BY c.id ORDER BY cnt DESC";
+        let query = "SELECT c._name, COUNT(r._id) as cnt FROM _collections c LEFT JOIN _records r ON c._id = r._collection_id GROUP BY c._id ORDER BY cnt DESC";
         if let Ok(mut stmt_tc) = data_conn.prepare(query) {
             if let Ok(mut rows_tc) = stmt_tc.query([]) {
                 while let Some(row) = rows_tc.next().unwrap_or(None) {

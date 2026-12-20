@@ -51,7 +51,7 @@ fn build_expand_tree_from_list_matches_string_form() {
 fn build_expand_json_object_empty_is_null() {
     let sql = build_expand_json_object(
         vec![],
-        "records",
+        "_records",
         0,
         "posts",
         1,

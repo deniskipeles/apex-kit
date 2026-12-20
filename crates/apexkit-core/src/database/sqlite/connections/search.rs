@@ -37,7 +37,7 @@ impl SearchStore for ApexKit {
         let conn = self.get_data_read().await;
         let mut stmt = conn
             .prepare(
-                "SELECT id,json(data),NULL,created,updated FROM records WHERE collection_id = ?1",
+                "SELECT _id,json(_data),NULL,_created,_updated FROM _records WHERE _collection_id = ?1",
             )
             .map_err(|e| Box::new(e) as Box<dyn StdError + Send + Sync>)?;
         let mut rows = stmt
@@ -120,7 +120,7 @@ impl SearchStore for ApexKit {
                     let db_count_res = {
                         let conn = db.get_data_read().await;
                         let mut stmt = conn
-                            .prepare("SELECT COUNT(*) FROM records WHERE collection_id = ?")
+                            .prepare("SELECT COUNT(*) FROM _records WHERE _collection_id = ?")
                             .ok()?;
                         let mut rows = stmt.query(params![col.id]).ok()?;
                         if let Some(row) = rows.next().ok()? {

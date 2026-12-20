@@ -37,6 +37,7 @@ const SYSTEM_TABLES: &[&str] = &[
     "_ai_sessions",
     "_api_keys_v2",
     "_applied_indexes",
+    "_collections",
     "_audit_logs",
     "_plugins",
     "_relation_fields",
@@ -46,12 +47,13 @@ const SYSTEM_TABLES: &[&str] = &[
     "_system_logs",
     "_templates",
     "_tenants",
-    "collections",
 ];
 
 /// Tables that must never be reachable through the query API, not even for
-/// admins: they hold credentials or the schema of the database itself.
+/// admins: they hold credentials, the schema of the database itself, or the raw
+/// row store whose access must go through a collection's policy.
 const FORBIDDEN_TABLES: &[&str] = &[
+    "_records",
     "auth_identities",
     "auth_tokens",
     "sqlite_master",
@@ -60,7 +62,7 @@ const FORBIDDEN_TABLES: &[&str] = &[
     "users",
 ];
 
-/// Where a column lives: a `records` row (fields in JSONB `data`) or a stage /
+/// Where a column lives: a `_records` row (fields in JSONB `_data`) or a stage /
 /// system table with real columns.
 #[derive(Debug, Clone)]
 pub struct SqlSource {
@@ -427,7 +429,7 @@ impl<'a> V2Compiler<'a> {
                     .cloned()
                     .ok_or_else(|| format!("BAD_REQUEST: collection '{name}' not found"))?;
 
-                let mut predicate = format!("{}.collection_id = {}", alias, col.id);
+                let mut predicate = format!("{}._collection_id = {}", alias, col.id);
                 if let Some(rls) = self.rls_predicate(name, alias)? {
                     if root && rls == "1=0" {
                         return Err(format!("FORBIDDEN: read denied on collection '{name}'"));
@@ -437,7 +439,7 @@ impl<'a> V2Compiler<'a> {
 
                 Ok(ResolvedSource {
                     source: SqlSource::new(alias, true),
-                    from_sql: format!("records {}", alias),
+                    from_sql: format!("_records {}", alias),
                     predicate: Some(predicate),
                     columns: None,
                     numeric: numeric_fields(&col.schema),
@@ -984,12 +986,12 @@ impl<'a> V2Compiler<'a> {
                     .find(|c| c.name == collection)
                     .cloned()
                     .ok_or_else(|| format!("BAD_REQUEST: collection '{collection}' not found"))?;
-                let mut predicate = format!("{}.collection_id = {}", alias, col.id);
+                let mut predicate = format!("{}._collection_id = {}", alias, col.id);
                 if let Some(rls) = self.rls_predicate(collection, &alias)? {
                     predicate.push_str(&format!(" AND ({})", rls));
                 }
                 (
-                    format!("records {}", alias),
+                    format!("_records {}", alias),
                     SqlSource::new(alias.clone(), true),
                     Some(predicate),
                     None,
@@ -1551,13 +1553,13 @@ impl<'a> V2Compiler<'a> {
         let alias = &source.alias;
         Ok(match op {
             FilterOp::AnyIn => format!(
-                "(json_type({alias}.data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each({alias}.data, '$.{path}') WHERE value IN ({list})))"
+                "(json_type({alias}._data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each({alias}._data, '$.{path}') WHERE value IN ({list})))"
             ),
             FilterOp::AllIn => format!(
-                "(json_type({alias}.data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each({alias}.data, '$.{path}') WHERE value IN ({list})) = {count})"
+                "(json_type({alias}._data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each({alias}._data, '$.{path}') WHERE value IN ({list})) = {count})"
             ),
             _ => format!(
-                "(json_type({alias}.data, '$.{path}') IS NULL OR json_type({alias}.data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each({alias}.data, '$.{path}') WHERE value IN ({list})))"
+                "(json_type({alias}._data, '$.{path}') IS NULL OR json_type({alias}._data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each({alias}._data, '$.{path}') WHERE value IN ({list})))"
             ),
         })
     }
@@ -2153,7 +2155,7 @@ impl<'a> V2Compiler<'a> {
             match definition.relation_type {
                 RelationType::One => {
                     let mut on = format!(
-                        "{}.collection_id = {} AND {}.id = json_extract({}.data, '$.{}')",
+                        "{}._collection_id = {} AND {}._id = json_extract({}._data, '$.{}')",
                         alias, target.id, alias, base.alias, name
                     );
                     if let Some(rls) = self.rls_predicate(&target.name, &alias)? {
@@ -2172,13 +2174,13 @@ impl<'a> V2Compiler<'a> {
                     } else {
                         "LEFT JOIN"
                     };
-                    joins.push(format!(" {} records {} ON {}", kind, alias, on));
+                    joins.push(format!(" {} _records {} ON {}", kind, alias, on));
                     Ok(Some((SqlSource::new(alias, true), numeric)))
                 }
                 RelationType::Many => {
                     let record_alias = self.next_alias("e");
                     let mut condition = format!(
-                        "r.origin_rec_id = {}.id AND r.origin_col_id = {} AND r.rel_name = '{}'",
+                        "r.origin_rec_id = {}._id AND r.origin_col_id = {} AND r.rel_name = '{}'",
                         base.alias,
                         base_collection.id,
                         name.replace('\'', "''")
@@ -2190,7 +2192,7 @@ impl<'a> V2Compiler<'a> {
                     lateral.push((
                         name.to_string(),
                         format!(
-                            "COALESCE((SELECT json_group_array({}) FROM _relations r JOIN records {} ON {}.id = r.target_rec_id WHERE {}), json('[]'))",
+                            "COALESCE((SELECT json_group_array({}) FROM _relations r JOIN _records {} ON {}._id = r.target_rec_id WHERE {}), json('[]'))",
                             object, record_alias, record_alias, condition
                         ),
                     ));
@@ -2233,7 +2235,7 @@ impl<'a> V2Compiler<'a> {
                 RelationType::One => {
                     let link = self.next_alias("r");
                     let on = format!(
-                        "{}.target_rec_id = {}.id AND {}.target_col_id = {} AND {}.origin_col_id = {} AND {}.rel_name = '{}'",
+                        "{}.target_rec_id = {}._id AND {}.target_col_id = {} AND {}.origin_col_id = {} AND {}.rel_name = '{}'",
                         link,
                         base.alias,
                         link,
@@ -2246,7 +2248,7 @@ impl<'a> V2Compiler<'a> {
                     joins.push(format!(" LEFT JOIN _relations {} ON {}", link, on));
 
                     let mut join = format!(
-                        " LEFT JOIN records {} ON {}.id = {}.origin_rec_id",
+                        " LEFT JOIN _records {} ON {}._id = {}.origin_rec_id",
                         alias, alias, link
                     );
                     if let Some(rls) = self.rls_predicate(&child.name, &alias)? {
@@ -2258,7 +2260,7 @@ impl<'a> V2Compiler<'a> {
                 RelationType::Many => {
                     let record_alias = self.next_alias("e");
                     let mut condition = format!(
-                        "r.target_rec_id = {}.id AND r.target_col_id = {} AND r.origin_col_id = {} AND r.rel_name = '{}'",
+                        "r.target_rec_id = {}._id AND r.target_col_id = {} AND r.origin_col_id = {} AND r.rel_name = '{}'",
                         base.alias,
                         base_collection.id,
                         child.id,
@@ -2271,7 +2273,7 @@ impl<'a> V2Compiler<'a> {
                     lateral.push((
                         name.to_string(),
                         format!(
-                            "COALESCE((SELECT json_group_array({}) FROM _relations r JOIN records {} ON {}.id = r.origin_rec_id WHERE {}), json('[]'))",
+                            "COALESCE((SELECT json_group_array({}) FROM _relations r JOIN _records {} ON {}._id = r.origin_rec_id WHERE {}), json('[]'))",
                             object, record_alias, record_alias, condition
                         ),
                     ));
@@ -2452,7 +2454,7 @@ impl<'a> V2Compiler<'a> {
                 )
             })?;
 
-        let mut predicate = format!("{}.collection_id = {}", step_alias, step_collection.id);
+        let mut predicate = format!("{}._collection_id = {}", step_alias, step_collection.id);
         if let Some(rls) = self.rls_predicate(&step_collection.name, &step_alias)? {
             predicate.push_str(&format!(" AND ({})", rls));
         }
@@ -2500,7 +2502,7 @@ impl<'a> V2Compiler<'a> {
         }
 
         let mut step_sql = format!(
-            "SELECT {} FROM records {} JOIN \"{}\" ON {}",
+            "SELECT {} FROM _records {} JOIN \"{}\" ON {}",
             items.join(", "),
             step_alias,
             spec.step.join.collection,
@@ -2536,10 +2538,10 @@ fn default_projection(
 ) -> Result<(), String> {
     let source = ctx.source()?.clone();
     if source.json {
-        items.push(format!("{}.id AS \"id\"", source.alias));
-        items.push(format!("json({}.data) AS \"data\"", source.alias));
-        items.push(format!("{}.created AS \"created\"", source.alias));
-        items.push(format!("{}.updated AS \"updated\"", source.alias));
+        items.push(format!("{}._id AS \"id\"", source.alias));
+        items.push(format!("json({}._data) AS \"data\"", source.alias));
+        items.push(format!("{}._created AS \"created\"", source.alias));
+        items.push(format!("{}._updated AS \"updated\"", source.alias));
         for name in ["id", "data", "created", "updated"] {
             columns.push(name.to_string());
         }
@@ -2564,14 +2566,14 @@ fn sort_direction(direction: &str) -> Result<&'static str, String> {
 
 fn json_object_for(alias: &str, relation: &ExpandRelation) -> String {
     let mut pairs = vec![
-        format!("'id', {}.id", alias),
-        format!("'data', json({}.data)", alias),
-        format!("'created', {}.created", alias),
-        format!("'updated', {}.updated", alias),
+        format!("'id', {}._id", alias),
+        format!("'data', json({}._data)", alias),
+        format!("'created', {}._created", alias),
+        format!("'updated', {}._updated", alias),
     ];
     for (output, field) in &relation.select {
         pairs.push(format!(
-            "'{}', json_extract({}.data, '$.{}')",
+            "'{}', json_extract({}._data, '$.{}')",
             output.replace('\'', "''"),
             alias,
             field.replace('\'', "''")

@@ -42,7 +42,7 @@ impl RecordStore for ApexKit {
             let mut id_map = HashMap::new();
 
             let current_col_name = {
-                let mut stmt = conn.prepare("SELECT name FROM collections WHERE id = ?1")?;
+                let mut stmt = conn.prepare("SELECT _name FROM _collections WHERE _id = ?1")?;
                 let mut rows = stmt.query(rusqlite::params![collection_id])?;
                 if let Some(row) = rows.next()? {
                     row.get::<_, String>(0)?
@@ -56,7 +56,7 @@ impl RecordStore for ApexKit {
 
             if let Some(ref ex) = options.expand {
                 if !ex.trim().is_empty() {
-                    let mut stmt = conn.prepare("SELECT id,name,schema FROM collections")?;
+                    let mut stmt = conn.prepare("SELECT _id,_name,_schema FROM _collections")?;
                     let mut rows = stmt.query([])?;
                     while let Some(row) = rows.next()? {
                         let id: i64 = row.get(0)?;
@@ -128,7 +128,7 @@ impl RecordStore for ApexKit {
                 // Applied SQL CAST logic for dynamic string/int matching
                 // [V2 MIGRATION SAFE]: Cast the parameter instead of the column to maintain O(1) Index lookups
                 let mut stmt = conn.prepare(
-                    "SELECT id,json(data),NULL,created,updated FROM records WHERE collection_id = ?1 AND id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))"
+                    "SELECT _id,json(_data),NULL,_created,_updated FROM _records WHERE _collection_id = ?1 AND _id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))"
                 )?;
                 let mut rows = stmt.query(rusqlite::params![collection_id, record_id])?;
                 match rows.next()? {
@@ -142,7 +142,7 @@ impl RecordStore for ApexKit {
                 let mut id_map = HashMap::new();
 
                 let current_col_name = {
-                    let mut stmt = conn.prepare("SELECT name FROM collections WHERE id = ?1")?;
+                    let mut stmt = conn.prepare("SELECT _name FROM _collections WHERE _id = ?1")?;
                     let mut rows = stmt.query(rusqlite::params![collection_id])?;
                     if let Some(row) = rows.next()? {
                         row.get::<_, String>(0)?
@@ -152,7 +152,7 @@ impl RecordStore for ApexKit {
                 };
 
                 {
-                    let mut stmt = conn.prepare("SELECT id,name,schema FROM collections")?;
+                    let mut stmt = conn.prepare("SELECT _id,_name,_schema FROM _collections")?;
                     let mut rows = stmt.query([])?;
                     while let Some(row) = rows.next()? {
                         let id: i64 = row.get(0)?;
@@ -172,7 +172,7 @@ impl RecordStore for ApexKit {
                 let paths = crate::query::builder::smart_split(&expand_str);
                 let expand_json_sql = crate::query::builder::build_expand_json_object(
                     paths,
-                    "records",
+                    "_records",
                     0,
                     &current_col_name,
                     collection_id,
@@ -183,7 +183,7 @@ impl RecordStore for ApexKit {
                 // Applied SQL CAST logic
                 // [V2 MIGRATION SAFE]: Cast the parameter instead of the column to maintain O(1) Index lookups
                 let sql = format!(
-                    "SELECT id,json(data),{},created,updated FROM records WHERE collection_id = ?1 AND id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))",
+                    "SELECT _id,json(_data),{},_created,_updated FROM _records WHERE _collection_id = ?1 AND _id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))",
                     expand_json_sql
                 );
 
@@ -222,7 +222,7 @@ impl RecordStore for ApexKit {
 
             let col = {
                 let mut stmt =
-                    conn.prepare("SELECT id,name,schema FROM collections WHERE id = ?1")?;
+                    conn.prepare("SELECT _id,_name,_schema FROM _collections WHERE _id = ?1")?;
                 let mut rows = stmt.query(rusqlite::params![collection_id])?;
                 if let Some(row) = rows.next()? {
                     Some(row_to_collection(row)?)
@@ -235,7 +235,7 @@ impl RecordStore for ApexKit {
             let existing = {
                 // [V2 MIGRATION SAFE]: Cast the parameter instead of the column to maintain O(1) Index lookups
                 let mut stmt = conn.prepare(
-                    "SELECT id,json(data),NULL,created,updated FROM records WHERE collection_id = ?1 AND id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))"
+                    "SELECT _id,json(_data),NULL,_created,_updated FROM _records WHERE _collection_id = ?1 AND _id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))"
                 )?;
                 let mut rows = stmt.query(rusqlite::params![collection_id, record_id])?;
                 if let Some(row) = rows.next()? {
@@ -270,11 +270,11 @@ impl RecordStore for ApexKit {
 
         let jsonb_bytes = serde_sqlite_jsonb::to_vec(&merged_data).map_err(Box::new)?;
 
-        // The UNIQUE indexes on `records` reject a duplicate at the B-tree layer,
+        // The UNIQUE indexes on `_records` reject a duplicate at the B-tree layer,
         // so a failed UPDATE changes nothing and needs no compensating rollback.
         // [V2 MIGRATION SAFE]: Cast the parameter instead of the column to maintain O(1) Index lookups
         self.data_batcher.execute(
-            "UPDATE records SET data = ?1,updated = CURRENT_TIMESTAMP WHERE collection_id = ?2 AND id IN (?3, CAST(?3 AS TEXT), CAST(?3 AS INTEGER))".into(),
+            "UPDATE _records SET _data = ?1,_updated = CURRENT_TIMESTAMP WHERE _collection_id = ?2 AND _id IN (?3, CAST(?3 AS TEXT), CAST(?3 AS INTEGER))".into(),
             vec![rusqlite::types::Value::Blob(jsonb_bytes), collection_id.into_val(), record_id.into_val()]
         ).await.map_err(map_write_error)?;
 
@@ -364,7 +364,7 @@ impl RecordStore for ApexKit {
         for (del_col_id, del_rec_id) in visited {
             // [V2 MIGRATION SAFE]: Cast the parameter instead of the column to maintain O(1) Index lookups
             let f1 = self.data_batcher.execute(
-                "DELETE FROM records WHERE collection_id = ?1 AND id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))".into(),
+                "DELETE FROM _records WHERE _collection_id = ?1 AND _id IN (?2, CAST(?2 AS TEXT), CAST(?2 AS INTEGER))".into(),
                 vec![del_col_id.into_val(), del_rec_id.into_val()],
             );
             let f5 = self.vector_batcher.execute(
@@ -407,7 +407,8 @@ impl ApexKit {
     ) -> std::result::Result<i64, Box<dyn std::error::Error + Send + Sync>> {
         let col = {
             let conn = self.get_data_read().await;
-            let mut stmt = conn.prepare("SELECT id,name,schema FROM collections WHERE id = ?1")?;
+            let mut stmt =
+                conn.prepare("SELECT _id,_name,_schema FROM _collections WHERE _id = ?1")?;
             let mut rows = stmt.query(rusqlite::params![collection_id])?;
             if let Some(row) = rows.next()? {
                 Some(row_to_collection(row)?)
@@ -446,7 +447,7 @@ impl ApexKit {
         let actual_record_id = if let Some(rid) = record_id {
             self.data_batcher
                 .execute(
-                    "INSERT INTO records (id,collection_id,data) VALUES (?1,?2,?3)".into(),
+                    "INSERT INTO _records (_id,_collection_id,_data) VALUES (?1,?2,?3)".into(),
                     vec![
                         rid.into_val(),
                         collection_id.into_val(),
@@ -459,7 +460,7 @@ impl ApexKit {
         } else {
             self.data_batcher
                 .insert(
-                    "INSERT INTO records (collection_id,data) VALUES (?1,?2)".into(),
+                    "INSERT INTO _records (_collection_id,_data) VALUES (?1,?2)".into(),
                     vec![
                         collection_id.into_val(),
                         rusqlite::types::Value::Blob(jsonb_bytes),

@@ -673,7 +673,7 @@ impl Expr {
                 _ => {
                     if let Some(field) = s.strip_prefix("field:") {
                         format!(
-                            "json_extract(records.data, '$.{}')",
+                            "json_extract(_records._data, '$.{}')",
                             field.replace("'", "''")
                         )
                     } else if s == "true" || s == "false" {
@@ -698,11 +698,11 @@ pub async fn compile_to_sql(
 }
 
 /// Same as [`compile_to_sql`], but every column reference is emitted against
-/// `alias` instead of the hardcoded `records` table.
+/// `alias` instead of the hardcoded `_records` table.
 ///
-/// A v2 query can read many collections at once, so each `FROM records <alias>`
+/// A v2 query can read many collections at once, so each `FROM _records <alias>`
 /// needs its own policy predicate. Passing `None` reproduces the historical
-/// `records`-rooted SQL.
+/// `_records`-rooted SQL.
 pub async fn compile_to_sql_aliased(
     policy_string: &str,
     user: Option<&Claims>,
@@ -710,7 +710,7 @@ pub async fn compile_to_sql_aliased(
     alias: Option<&str>,
     db: Option<&dyn Db>,
 ) -> Result<String, String> {
-    let base = alias.unwrap_or("records");
+    let base = alias.unwrap_or("_records");
     let policy = policy_string.trim();
     if policy == "public" || policy.is_empty() {
         return Ok("1=1".to_string());
@@ -792,7 +792,7 @@ pub async fn compile_to_sql_aliased(
             // Owner fields store the user id as a number in JSONB, while older
             // rows may hold it as text, so both forms have to match.
             return Ok(format!(
-                "json_extract({}.data, '$.{}') IN ({}, '{}')",
+                "json_extract({}._data, '$.{}') IN ({}, '{}')",
                 base,
                 field_name.replace("'", "''"),
                 u.uid,

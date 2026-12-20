@@ -591,4 +591,34 @@ mod tests {
         assert!(!mode.bypass_rls());
         assert!(!mode.allow_system_tables());
     }
+
+    /// Every `json` block in the query-engine guide is a payload users copy, so
+    /// each one must deserialize. Response examples (arrays) and the error body
+    /// are skipped by shape.
+    #[test]
+    fn documented_examples_parse() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/usage/query-engine.md");
+        let doc = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+
+        let mut checked = 0;
+        for block in doc.split("```json").skip(1) {
+            let Some((body, _)) = block.split_once("```") else {
+                panic!("unterminated json block in {}", path.display());
+            };
+            let body = body.trim();
+            if body.starts_with('[') || body.contains("\"error\":") {
+                continue;
+            }
+            serde_json::from_str::<V2Query>(body)
+                .unwrap_or_else(|e| panic!("documented example does not parse: {e}\n{body}"));
+            checked += 1;
+        }
+
+        assert!(
+            checked >= 25,
+            "guide lost its examples: only {checked} parsed"
+        );
+    }
 }

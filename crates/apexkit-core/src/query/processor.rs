@@ -79,15 +79,15 @@ impl QueryBuilder {
             // Direct Table Access (e.g. _tenants, _audit_logs)
             (query.from.clone(), "WHERE 1=1".to_string())
         } else {
-            // User Collection (Mapped to 'records' table with ID check)
+            // User Collection (Mapped to the '_records' table with ID check)
             let cols = db.list_collections().await.map_err(|e| e.to_string())?;
             let col = cols
                 .iter()
                 .find(|c| c.name == query.from)
                 .ok_or_else(|| format!("Collection '{}' not found", query.from))?;
             (
-                "records".to_string(),
-                format!("WHERE collection_id = {}", col.id),
+                "_records".to_string(),
+                format!("WHERE _collection_id = {}", col.id),
             )
         };
 
@@ -97,10 +97,10 @@ impl QueryBuilder {
                 select_clauses.push("*".to_string());
             } else {
                 // Default User Record Select
-                select_clauses.push("records.id".to_string());
-                select_clauses.push("json(records.data) as data".to_string());
-                select_clauses.push("records.created".to_string());
-                select_clauses.push("records.updated".to_string());
+                select_clauses.push("_records._id".to_string());
+                select_clauses.push("json(_records._data) as data".to_string());
+                select_clauses.push("_records._created".to_string());
+                select_clauses.push("_records._updated".to_string());
             }
         } else {
             for field_def in &query.select {
@@ -217,7 +217,7 @@ impl QueryBuilder {
             // Default sort for system tables (assume 'id' exists or use 1)
             "ORDER BY 1 DESC".to_string()
         } else {
-            "ORDER BY records.id DESC".to_string()
+            "ORDER BY _records._id DESC".to_string()
         };
 
         // 6. Limit/Offset
@@ -238,20 +238,20 @@ impl QueryBuilder {
         Ok((final_sql, params, query.pipeline.clone()))
     }
 
-    // Handles: id -> records.id,  price -> records.data->>'price'
+    // Handles: id -> _records._id,  price -> _records._data->>'price'
     fn resolve_column(field: &str) -> String {
         if field == "id" {
-            return "records.id".to_string();
+            return "_records._id".to_string();
         }
         if field == "created" {
-            return "records.created".to_string();
+            return "_records._created".to_string();
         }
         if field == "updated" {
-            return "records.updated".to_string();
+            return "_records._updated".to_string();
         }
 
         let parts: Vec<&str> = field.split('.').collect();
-        let mut sql = "records.data".to_string();
+        let mut sql = "_records._data".to_string();
         for (i, part) in parts.iter().enumerate() {
             if i == parts.len() - 1 {
                 sql = format!("{} ->> '{}'", sql, part); // Extract value

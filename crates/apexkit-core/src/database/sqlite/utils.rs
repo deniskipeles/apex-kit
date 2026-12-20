@@ -46,7 +46,7 @@ pub fn row_to_record(
             }
         }
         rusqlite::types::ValueRef::Text(s) => {
-            // Fallback for legacy text data or if the query used `json(data)`
+            // Fallback for legacy text data or if the query used `json(_data)`
             serde_json::from_str(std::str::from_utf8(s).unwrap_or("{}"))?
         }
         _ => serde_json::json!({}),
@@ -97,7 +97,7 @@ pub fn calculate_dir_size(path: &std::path::Path) -> std::io::Result<u64> {
     Ok(total_size)
 }
 
-/// One schema-managed index on `records`.
+/// One schema-managed index on `_records`.
 ///
 /// `fields` is the JSON array stored in `_applied_indexes`; it changes when a
 /// field is renamed, which is how a rename forces an index rebuild even though
@@ -124,7 +124,7 @@ fn short_hash(input: &str) -> String {
 }
 
 fn json_expr(field: &str) -> String {
-    format!("json_extract(data, '$.{}')", field)
+    format!("json_extract(_data, '$.{}')", field)
 }
 
 fn field_uid(schema: &CollectionSchema, name: &str) -> Option<String> {
@@ -156,20 +156,20 @@ fn single_field_plan(
     // `WHERE collection_id = n` keeps one collection's values from colliding
     // with another's; `IS NOT NULL` keeps missing values out of the constraint.
     let predicate = if unique {
-        format!("collection_id = {} AND {} IS NOT NULL", col_id, expr)
+        format!("_collection_id = {} AND {} IS NOT NULL", col_id, expr)
     } else {
-        format!("collection_id = {}", col_id)
+        format!("_collection_id = {}", col_id)
     };
     let unique_kw = if unique { "UNIQUE " } else { "" };
 
     IndexPlan {
         create_sql: format!(
-            "CREATE {}INDEX IF NOT EXISTS \"{}\" ON records ({}) WHERE {}",
+            "CREATE {}INDEX IF NOT EXISTS \"{}\" ON _records ({}) WHERE {}",
             unique_kw, name, expr, predicate
         ),
         dup_check_sql: unique.then(|| {
             format!(
-                "SELECT 1 FROM records WHERE collection_id = {} AND {} GROUP BY {} HAVING COUNT(*) > 1 LIMIT 1",
+                "SELECT 1 FROM _records WHERE _collection_id = {} AND {} GROUP BY {} HAVING COUNT(*) > 1 LIMIT 1",
                 col_id,
                 not_null_predicate(std::slice::from_ref(&expr)),
                 expr
@@ -188,14 +188,14 @@ fn composite_plan(col_id: i64, group: &[String], uids: &[String]) -> IndexPlan {
 
     IndexPlan {
         create_sql: format!(
-            "CREATE UNIQUE INDEX IF NOT EXISTS \"{}\" ON records ({}) WHERE collection_id = {} AND {}",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"{}\" ON _records ({}) WHERE _collection_id = {} AND {}",
             name,
             exprs.join(", "),
             col_id,
             predicate
         ),
         dup_check_sql: Some(format!(
-            "SELECT 1 FROM records WHERE collection_id = {} AND {} GROUP BY {} HAVING COUNT(*) > 1 LIMIT 1",
+            "SELECT 1 FROM _records WHERE _collection_id = {} AND {} GROUP BY {} HAVING COUNT(*) > 1 LIMIT 1",
             col_id,
             predicate,
             exprs.join(", ")
@@ -294,7 +294,7 @@ pub struct IndexChange {
 /// Resolve a relation's `target_collection`, which is either a name or an id.
 fn resolve_collection(conn: &Connection, identifier: &str) -> Option<i64> {
     if let Ok(id) = conn.query_row(
-        "SELECT id FROM collections WHERE name = ?1",
+        "SELECT _id FROM _collections WHERE _name = ?1",
         rusqlite::params![identifier],
         |row| row.get::<_, i64>(0),
     ) {
@@ -302,7 +302,7 @@ fn resolve_collection(conn: &Connection, identifier: &str) -> Option<i64> {
     }
     let id = identifier.parse::<i64>().ok()?;
     conn.query_row(
-        "SELECT id FROM collections WHERE id = ?1",
+        "SELECT _id FROM _collections WHERE _id = ?1",
         rusqlite::params![id],
         |row| row.get::<_, i64>(0),
     )
@@ -350,7 +350,7 @@ pub fn plan_index_changes(
     // dropped on sight for this collection.
     {
         let mut stmt = conn.prepare(
-            "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='records' AND name LIKE 'idx_col_%'",
+            "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='_records' AND name LIKE 'idx_col_%'",
         )?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {

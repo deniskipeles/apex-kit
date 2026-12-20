@@ -86,20 +86,20 @@ fn escape_json_path(path: &str) -> String {
     path.replace('\'', "''")
 }
 
-/// `json_extract(<alias>.data, '$.a.b')`, or the real column for system fields.
+/// `json_extract(<alias>._data, '$.a.b')`, or the real column for system fields.
 ///
 /// `json_extract` (not `->>`) keeps every partial expression index in
 /// `_applied_indexes` usable by the query planner.
 pub fn column_sql(alias: &str, field: &str) -> String {
     let clean = clean_field(field);
     match clean {
-        "id" => return format!("{}.id", alias),
-        "created" => return format!("{}.created", alias),
-        "updated" => return format!("{}.updated", alias),
+        "id" => return format!("{}._id", alias),
+        "created" => return format!("{}._created", alias),
+        "updated" => return format!("{}._updated", alias),
         _ => {}
     }
     format!(
-        "json_extract({}.data, '$.{}')",
+        "json_extract({}._data, '$.{}')",
         alias,
         escape_json_path(clean)
     )
@@ -266,9 +266,9 @@ impl FilterNode {
         })
     }
 
-    /// Inline SQL against the `records` alias (policies, v1 compatibility).
+    /// Inline SQL against the `_records` alias (policies, v1 compatibility).
     pub fn to_inline_sql(&self) -> Option<String> {
-        self.to_inline_sql_aliased("records")
+        self.to_inline_sql_aliased("_records")
     }
 
     /// Inline SQL against an arbitrary alias. Errors render as `1=0`.
@@ -334,7 +334,7 @@ impl FilterNode {
                 Some(format!("({})", parts.join(joiner)))
             }
             FilterNode::Condition { field, op, value } => {
-                let column = column_sql("records", field);
+                let column = column_sql("_records", field);
 
                 match op {
                     FilterOp::In | FilterOp::Nin => {
@@ -410,13 +410,13 @@ impl FilterNode {
                         let count = arr.len();
                         Some(match op {
                             FilterOp::AnyIn => format!(
-                                "(json_type(records.data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each(records.data, '$.{path}') WHERE {matches}))"
+                                "(json_type(_records._data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each(_records._data, '$.{path}') WHERE {matches}))"
                             ),
                             FilterOp::AllIn => format!(
-                                "(json_type(records.data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each(records.data, '$.{path}') WHERE {matches}) = {count})"
+                                "(json_type(_records._data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each(_records._data, '$.{path}') WHERE {matches}) = {count})"
                             ),
                             _ => format!(
-                                "(json_type(records.data, '$.{path}') IS NULL OR json_type(records.data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each(records.data, '$.{path}') WHERE {matches}))"
+                                "(json_type(_records._data, '$.{path}') IS NULL OR json_type(_records._data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each(_records._data, '$.{path}') WHERE {matches}))"
                             ),
                         })
                     }
@@ -643,14 +643,14 @@ fn inline_condition(
             let matches = format!("value IN ({})", list);
             Ok(match op {
                 FilterOp::AnyIn => format!(
-                    "(json_type({alias}.data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each({alias}.data, '$.{path}') WHERE {matches}))"
+                    "(json_type({alias}._data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each({alias}._data, '$.{path}') WHERE {matches}))"
                 ),
                 FilterOp::AllIn => format!(
-                    "(json_type({alias}.data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each({alias}.data, '$.{path}') WHERE {matches}) = {})",
+                    "(json_type({alias}._data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each({alias}._data, '$.{path}') WHERE {matches}) = {})",
                     deduped.len()
                 ),
                 _ => format!(
-                    "(json_type({alias}.data, '$.{path}') IS NULL OR json_type({alias}.data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each({alias}.data, '$.{path}') WHERE {matches}))"
+                    "(json_type({alias}._data, '$.{path}') IS NULL OR json_type({alias}._data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each({alias}._data, '$.{path}') WHERE {matches}))"
                 ),
             })
         }
