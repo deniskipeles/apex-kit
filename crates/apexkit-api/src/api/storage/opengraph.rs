@@ -13,6 +13,52 @@ use tera::Tera;
 use tiny_skia::{Pixmap, Transform};
 use usvg::{Options, Tree};
 
+const ROBOTO_REGULAR_URL: &str = "https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Me5Q.ttf";
+const ROBOTO_BOLD_URL: &str = "https://fonts.gstatic.com/s/roboto/v30/KFOlCnqEu92Fr1MmWUlvAw.ttf";
+
+fn looks_like_sfnt(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x00, 0x01, 0x00, 0x00])
+        || bytes.starts_with(b"OTTO")
+        || bytes.starts_with(b"ttcf")
+        || bytes.starts_with(b"true")
+}
+
+/// Downloads a Roboto face once and keeps it in the shared thumbnail cache.
+///
+/// A failure here is not fatal: the caller falls back to the host's fonts so
+/// that image generation keeps working on an air-gapped install.
+async fn load_roboto_font(state: &AppState, key: &str, url: &str) -> Option<Vec<u8>> {
+    if let Some(cached) = state.thumb_cache.get(key).await {
+        return Some(cached.as_ref().clone());
+    }
+
+    let bytes = match reqwest::get(url).await {
+        Ok(response) => match response.bytes().await {
+            Ok(body) => body.to_vec(),
+            Err(e) => {
+                tracing::warn!("OpenGraph: could not read font body from {}: {}", url, e);
+                return None;
+            }
+        },
+        Err(e) => {
+            tracing::warn!("OpenGraph: could not download font {}: {}", url, e);
+            return None;
+        }
+    };
+
+    if !looks_like_sfnt(&bytes) {
+        tracing::warn!("OpenGraph: {} did not return a font file", url);
+        return None;
+    }
+
+    state
+        .thumb_cache
+        .insert(key.to_string(), Arc::new(bytes.clone()))
+        .await;
+
+    Some(bytes)
+}
+
 const DEFAULT_OG_TEMPLATE: &str = r##"
 <svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
@@ -358,42 +404,8 @@ pub async fn generate_opengraph(
     let rendered_svg = Tera::one_off(&raw_svg, &context, true)
         .map_err(|e| AppError::JsonError(format!("Template injection error: {}", e)))?;
 
-    let font_reg_key = "og_font_roboto_reg".to_string();
-    let font_reg = if let Some(cached) = state.thumb_cache.get(&font_reg_key).await {
-        cached.as_ref().clone()
-    } else {
-        let bytes = reqwest::get("https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Me5Q.ttf")
-            .await
-            .map_err(|_| AppError::UnknownError("Font DL fail".into()))?
-            .bytes()
-            .await
-            .map_err(|_| AppError::UnknownError("Font bytes fail".into()))?
-            .to_vec();
-        state
-            .thumb_cache
-            .insert(font_reg_key, Arc::new(bytes.clone()))
-            .await;
-        bytes
-    };
-
-    let font_bold_key = "og_font_roboto_bold".to_string();
-    let font_bold = if let Some(cached) = state.thumb_cache.get(&font_bold_key).await {
-        cached.as_ref().clone()
-    } else {
-        let bytes =
-            reqwest::get("https://fonts.gstatic.com/s/roboto/v30/KFOlCnqEu92Fr1MmWUlvAw.ttf")
-                .await
-                .map_err(|_| AppError::UnknownError("Font DL fail".into()))?
-                .bytes()
-                .await
-                .map_err(|_| AppError::UnknownError("Font bytes fail".into()))?
-                .to_vec();
-        state
-            .thumb_cache
-            .insert(font_bold_key, Arc::new(bytes.clone()))
-            .await;
-        bytes
-    };
+    let font_reg = load_roboto_font(&state, "og_font_roboto_reg", ROBOTO_REGULAR_URL).await;
+    let font_bold = load_roboto_font(&state, "og_font_roboto_bold", ROBOTO_BOLD_URL).await;
 
     let safe_svg = rendered_svg
         .replace("system-ui", "sans-serif")
@@ -401,17 +413,34 @@ pub async fn generate_opengraph(
         .replace("font-weight=\"600\"", "font-weight=\"700\"");
 
     let png_bytes = {
+        // Only the two Roboto faces take part in layout. Scanning the host's font
+        // directories made rendering differ per platform (and made Windows hosts log
+        // font-load failures), so the system scan is now only a last resort.
         let mut fontdb = usvg::fontdb::Database::new();
-        fontdb.load_system_fonts();
-        fontdb.load_font_data(font_reg);
-        fontdb.load_font_data(font_bold);
-
-        fontdb.set_sans_serif_family("Roboto");
-        fontdb.set_serif_family("Roboto");
-        fontdb.set_monospace_family("Roboto");
+        for face in [font_reg, font_bold].into_iter().flatten() {
+            fontdb.load_font_data(face);
+        }
 
         let mut opt = Options::default();
-        opt.font_family = "Roboto".to_string();
+        if fontdb.faces().next().is_some() {
+            fontdb.set_sans_serif_family("Roboto");
+            fontdb.set_serif_family("Roboto");
+            fontdb.set_monospace_family("Roboto");
+            opt.font_family = "Roboto".to_string();
+        } else {
+            tracing::warn!("OpenGraph: Roboto unavailable, falling back to system fonts");
+            fontdb.load_system_fonts();
+            if let Some(family) = fontdb
+                .faces()
+                .next()
+                .and_then(|face| face.families.first().map(|(name, _)| name.clone()))
+            {
+                fontdb.set_sans_serif_family(family.clone());
+                fontdb.set_serif_family(family.clone());
+                fontdb.set_monospace_family(family);
+                opt.font_family = family;
+            }
+        }
         opt.fontdb = Arc::new(fontdb);
 
         let tree = Tree::from_str(&safe_svg, &opt)

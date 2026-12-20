@@ -24,6 +24,16 @@ jobs:
     steps:
       - run: echo "macos-14 ok $(uname -m)"
 
+  macos15:
+    runs-on: macos-15
+    steps:
+      - run: echo "macos-15 ok $(uname -m)"
+
+  macoslatest:
+    runs-on: macos-latest
+    steps:
+      - run: echo "macos-latest ok $(uname -m)"
+
   ubuntuarm:
     runs-on: ubuntu-24.04-arm
     steps:
