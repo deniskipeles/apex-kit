@@ -198,12 +198,14 @@ Path rules:
 ### `$http`
 
 ```typescript
-await $http.get("https://api.example.com/ping");           // → string body
-await $http.post("https://api.example.com/items", { a: 1 }); // JSON body
+const text = await $http.get("https://api.example.com/ping");
+const echoed = await $http.post("https://api.example.com/items", { a: 1 });
+const data = JSON.parse(text);   // both return the raw body as a string
 ```
 
 Deliberately minimal: no custom headers, no redirect control, default 15-second
-timeout. Use `fetch` when you need any of those. Both paths share the network
+timeout. The return value is the response body as a string for both methods — an
+object passed to `post` is sent as JSON, but nothing is parsed on the way back. Use `fetch` when you need any of those. Both paths share the network
 guard and the per-scope HTTP semaphore.
 
 ### `$util`
