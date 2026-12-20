@@ -216,24 +216,109 @@ pub fn setup_core(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-pub fn setup_data(conn: &Connection) -> Result<()> {
-    conn.execute("CREATE TABLE IF NOT EXISTS collections (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, schema JSON, index_key TEXT UNIQUE)", [])?;
-    let _ = conn.execute("ALTER TABLE collections ADD COLUMN index_key TEXT", []);
+/// The data model uses `_`-prefixed names for everything the engine reserves:
+/// the `_records` / `_collections` tables and their `_id`, `_collection_id`,
+/// `_data`, `_created`, `_updated`, `_name`, `_schema`, `_index_key` columns.
+/// A user field called `id` or `data` therefore no longer shares a name with a
+/// system column.
+///
+/// Databases created before the rename keep their rows: the tables and columns
+/// are renamed in place, and SQLite rewrites the triggers, indexes and partial
+/// index predicates that mention them.
+fn migrate_legacy_data_names(conn: &Connection) -> Result<()> {
+    rename_table_and_columns(
+        conn,
+        "records",
+        "_records",
+        &[
+            ("id", "_id"),
+            ("collection_id", "_collection_id"),
+            ("data", "_data"),
+            ("created", "_created"),
+            ("updated", "_updated"),
+        ],
+    )?;
+    rename_table_and_columns(
+        conn,
+        "collections",
+        "_collections",
+        &[
+            ("id", "_id"),
+            ("name", "_name"),
+            ("schema", "_schema"),
+            ("index_key", "_index_key"),
+        ],
+    )?;
+    Ok(())
+}
 
-    conn.execute("CREATE TABLE IF NOT EXISTS records (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id INTEGER NOT NULL, data JSONB NOT NULL, created DATETIME DEFAULT CURRENT_TIMESTAMP, updated DATETIME DEFAULT CURRENT_TIMESTAMP)", [])?;
+fn rename_table_and_columns(
+    conn: &Connection,
+    old_table: &str,
+    new_table: &str,
+    columns: &[(&str, &str)],
+) -> Result<()> {
+    if table_exists(conn, old_table)? && !table_exists(conn, new_table)? {
+        conn.execute(
+            &format!("ALTER TABLE \"{old_table}\" RENAME TO \"{new_table}\""),
+            [],
+        )?;
+    }
+    if !table_exists(conn, new_table)? {
+        return Ok(());
+    }
+    for (old, new) in columns {
+        if column_exists(conn, new_table, old)? && !column_exists(conn, new_table, new)? {
+            conn.execute(
+                &format!("ALTER TABLE \"{new_table}\" RENAME COLUMN \"{old}\" TO \"{new}\""),
+                [],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn table_exists(conn: &Connection, name: &str) -> Result<bool> {
+    let mut stmt =
+        conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1")?;
+    stmt.exists(rusqlite::params![name])
+}
+
+fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info(\"{table}\")"))?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        if row.get::<_, String>(1)? == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub fn setup_data(conn: &Connection) -> Result<()> {
+    // Triggers pin the old table and column names, so they go first: the rename
+    // below then has no schema object left to re-parse, and they are rebuilt
+    // against the new names at the end of this function.
+    drop_relation_triggers(conn)?;
+    migrate_legacy_data_names(conn)?;
+
+    conn.execute("CREATE TABLE IF NOT EXISTS _collections (_id INTEGER PRIMARY KEY AUTOINCREMENT, _name TEXT NOT NULL, _schema JSON, _index_key TEXT UNIQUE)", [])?;
+    let _ = conn.execute("ALTER TABLE _collections ADD COLUMN _index_key TEXT", []);
+
+    conn.execute("CREATE TABLE IF NOT EXISTS _records (_id INTEGER PRIMARY KEY AUTOINCREMENT, _collection_id INTEGER NOT NULL, _data JSONB NOT NULL, _created DATETIME DEFAULT CURRENT_TIMESTAMP, _updated DATETIME DEFAULT CURRENT_TIMESTAMP)", [])?;
 
     let _ = conn.execute(
-        "ALTER TABLE records ADD COLUMN created DATETIME DEFAULT CURRENT_TIMESTAMP",
+        "ALTER TABLE _records ADD COLUMN _created DATETIME DEFAULT CURRENT_TIMESTAMP",
         [],
     );
     let _ = conn.execute(
-        "ALTER TABLE records ADD COLUMN updated DATETIME DEFAULT CURRENT_TIMESTAMP",
+        "ALTER TABLE _records ADD COLUMN _updated DATETIME DEFAULT CURRENT_TIMESTAMP",
         [],
     );
 
     // [CRITICAL PERFORMANCE FIX]: Index on collection_id to prevent Full Table Scans on EVERY API list/query call.
     let _ = conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_records_collection ON records(collection_id, id DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_records_collection ON _records(_collection_id, _id DESC)",
         [],
     );
 
@@ -246,7 +331,7 @@ pub fn setup_data(conn: &Connection) -> Result<()> {
     conn.execute("CREATE INDEX IF NOT EXISTS idx_relations_target ON _relations(target_col_id, target_rec_id, rel_name)", [])?;
     install_relation_triggers(conn)?;
 
-    // Uniqueness is enforced by SQLite partial expression indexes on `records`
+    // Uniqueness is enforced by SQLite partial expression indexes on `_records`
     // (see `reconcile_indexes_sync`); the old side table is gone.
     conn.execute("DROP TABLE IF EXISTS _unique_values", [])?;
 
@@ -334,46 +419,46 @@ fn drop_relation_triggers(conn: &Connection) -> Result<()> {
 fn install_relation_triggers(conn: &Connection) -> Result<()> {
     drop_relation_triggers(conn)?;
     conn.execute_batch(
-        "CREATE TRIGGER trg_relations_on_insert AFTER INSERT ON records
+        "CREATE TRIGGER trg_relations_on_insert AFTER INSERT ON _records
          BEGIN
              INSERT OR IGNORE INTO _relations
                  (origin_col_id, origin_rec_id, rel_name, target_col_id, target_rec_id)
-             SELECT rf.collection_id, NEW.id, rf.rel_name, rf.target_col_id,
-                    CAST(json_extract(NEW.data, '$.' || rf.rel_name) AS INTEGER)
+             SELECT rf.collection_id, NEW._id, rf.rel_name, rf.target_col_id,
+                    CAST(json_extract(NEW._data, '$.' || rf.rel_name) AS INTEGER)
                FROM _relation_fields rf
-              WHERE rf.collection_id = NEW.collection_id
-                AND json_type(NEW.data, '$.' || rf.rel_name) IS NOT NULL
-                AND CAST(json_extract(NEW.data, '$.' || rf.rel_name) AS INTEGER) <> 0;
+              WHERE rf.collection_id = NEW._collection_id
+                AND json_type(NEW._data, '$.' || rf.rel_name) IS NOT NULL
+                AND CAST(json_extract(NEW._data, '$.' || rf.rel_name) AS INTEGER) <> 0;
          END;
 
-         CREATE TRIGGER trg_relations_on_update AFTER UPDATE OF data ON records
+         CREATE TRIGGER trg_relations_on_update AFTER UPDATE OF _data ON _records
          BEGIN
              DELETE FROM _relations
-              WHERE origin_col_id = OLD.collection_id AND origin_rec_id = OLD.id;
+              WHERE origin_col_id = OLD._collection_id AND origin_rec_id = OLD._id;
              INSERT OR IGNORE INTO _relations
                  (origin_col_id, origin_rec_id, rel_name, target_col_id, target_rec_id)
-             SELECT rf.collection_id, NEW.id, rf.rel_name, rf.target_col_id,
-                    CAST(json_extract(NEW.data, '$.' || rf.rel_name) AS INTEGER)
+             SELECT rf.collection_id, NEW._id, rf.rel_name, rf.target_col_id,
+                    CAST(json_extract(NEW._data, '$.' || rf.rel_name) AS INTEGER)
                FROM _relation_fields rf
-              WHERE rf.collection_id = NEW.collection_id
-                AND json_type(NEW.data, '$.' || rf.rel_name) IS NOT NULL
-                AND CAST(json_extract(NEW.data, '$.' || rf.rel_name) AS INTEGER) <> 0;
+              WHERE rf.collection_id = NEW._collection_id
+                AND json_type(NEW._data, '$.' || rf.rel_name) IS NOT NULL
+                AND CAST(json_extract(NEW._data, '$.' || rf.rel_name) AS INTEGER) <> 0;
          END;
 
-         CREATE TRIGGER trg_relations_on_delete AFTER DELETE ON records
+         CREATE TRIGGER trg_relations_on_delete AFTER DELETE ON _records
          BEGIN
              DELETE FROM _relations
-              WHERE origin_col_id = OLD.collection_id AND origin_rec_id = OLD.id;
+              WHERE origin_col_id = OLD._collection_id AND origin_rec_id = OLD._id;
              DELETE FROM _relations
-              WHERE target_col_id = OLD.collection_id AND target_rec_id = OLD.id;
+              WHERE target_col_id = OLD._collection_id AND target_rec_id = OLD._id;
          END;
 
-         CREATE TRIGGER trg_collection_cascade AFTER DELETE ON collections
+         CREATE TRIGGER trg_collection_cascade AFTER DELETE ON _collections
          BEGIN
-             DELETE FROM _relation_fields WHERE collection_id = OLD.id;
+             DELETE FROM _relation_fields WHERE collection_id = OLD._id;
              DELETE FROM _relations
-              WHERE origin_col_id = OLD.id OR target_col_id = OLD.id;
-             DELETE FROM records WHERE collection_id = OLD.id;
+              WHERE origin_col_id = OLD._id OR target_col_id = OLD._id;
+             DELETE FROM _records WHERE _collection_id = OLD._id;
          END;",
     )?;
     Ok(())
@@ -388,7 +473,7 @@ fn install_relation_triggers(conn: &Connection) -> Result<()> {
 fn backfill_collection_indexes(conn: &Connection) -> Result<()> {
     let mut collections: Vec<(i64, Option<String>)> = Vec::new();
     {
-        let mut stmt = conn.prepare("SELECT id, schema FROM collections")?;
+        let mut stmt = conn.prepare("SELECT _id, _schema FROM _collections")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             collections.push((row.get(0)?, row.get(1)?));

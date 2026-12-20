@@ -88,7 +88,7 @@ fn parse_comparison_operators() {
 fn inline_sql_maps_id_to_records_column() {
     let node = FilterNode::parse(&json!({"id": 7}));
     let sql = node.to_inline_sql().unwrap();
-    assert!(sql.contains("records.id"), "got {sql}");
+    assert!(sql.contains("_records._id"), "got {sql}");
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn inline_sql_uses_json_extract_for_nested_fields() {
     let node = FilterNode::parse(&json!({"meta.author.name": "jane"}));
     let sql = node.to_inline_sql().unwrap();
     assert!(
-        sql.contains("json_extract(records.data, '$.meta.author.name')"),
+        sql.contains("json_extract(_records._data, '$.meta.author.name')"),
         "got {sql}"
     );
 }

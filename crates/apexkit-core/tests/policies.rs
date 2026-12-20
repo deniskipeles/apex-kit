@@ -500,7 +500,7 @@ async fn test_policy_sql_compilation() {
     // rows, so both forms must match.
     assert_eq!(
         compiled_sql,
-        "json_extract(records.data, '$.studentId') IN (50, '50')"
+        "json_extract(_records._data, '$.studentId') IN (50, '50')"
     );
 
     // Test compilation of nested logical Operators
@@ -521,29 +521,29 @@ async fn test_policy_sql_compilation() {
     // last denied value through.
     assert!(
         compiled_nin.contains(
-            "NOT (json_extract(records.data, '$.role') IN ('guest', CAST('guest' AS TEXT), CAST('guest' AS INTEGER)))"
+            "NOT (json_extract(_records._data, '$.role') IN ('guest', CAST('guest' AS TEXT), CAST('guest' AS INTEGER)))"
         ),
         "unexpected SQL: {compiled_nin}"
     );
     assert!(
         compiled_nin.contains(
-            "AND NOT (json_extract(records.data, '$.role') IN ('banned', CAST('banned' AS TEXT), CAST('banned' AS INTEGER)))"
+            "AND NOT (json_extract(_records._data, '$.role') IN ('banned', CAST('banned' AS TEXT), CAST('banned' AS INTEGER)))"
         ),
         "unexpected SQL: {compiled_nin}"
     );
 
     // Assert the behaviour, not just the string: run it against real SQLite.
     let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch("CREATE TABLE records (id INTEGER PRIMARY KEY, data TEXT);")
+    conn.execute_batch("CREATE TABLE _records (_id INTEGER PRIMARY KEY, _data TEXT);")
         .unwrap();
     for (id, role) in [(1_i64, "guest"), (2, "banned"), (3, "user")] {
         conn.execute(
-            "INSERT INTO records (id, data) VALUES (?1, ?2)",
+            "INSERT INTO _records (_id, _data) VALUES (?1, ?2)",
             rusqlite::params![id, json!({ "role": role }).to_string()],
         )
         .unwrap();
     }
-    let sql = format!("SELECT id FROM records WHERE {compiled_nin} ORDER BY id");
+    let sql = format!("SELECT _id FROM _records WHERE {compiled_nin} ORDER BY _id");
     let mut stmt = conn.prepare(&sql).unwrap();
     let matched: Vec<i64> = stmt
         .query_map([], |row| row.get(0))
@@ -617,7 +617,7 @@ async fn test_log_directive_policies() {
     // Assert behaviour rather than exact SQL text: equality is emitted as an
     // IN-list with CASTs for type coercion, so substring matching is brittle.
     let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch("CREATE TABLE records (id INTEGER PRIMARY KEY, data TEXT);")
+    conn.execute_batch("CREATE TABLE _records (_id INTEGER PRIMARY KEY, _data TEXT);")
         .unwrap();
     for (id, data) in [
         (1_i64, json!({"status": "published", "count": 10})),
@@ -625,12 +625,12 @@ async fn test_log_directive_policies() {
         (3, json!({"status": "published", "count": 3})),
     ] {
         conn.execute(
-            "INSERT INTO records (id, data) VALUES (?1, ?2)",
+            "INSERT INTO _records (_id, _data) VALUES (?1, ?2)",
             rusqlite::params![id, data.to_string()],
         )
         .unwrap();
     }
-    let sql = format!("SELECT id FROM records WHERE {compiled} ORDER BY id");
+    let sql = format!("SELECT _id FROM _records WHERE {compiled} ORDER BY _id");
     let mut stmt = conn.prepare(&sql).unwrap();
     let matched: Vec<i64> = stmt
         .query_map([], |row| row.get(0))

@@ -93,7 +93,7 @@ impl RelationStore for ApexKit {
             .collect::<Vec<_>>()
             .join(",");
         let sql = format!(
-            "SELECT id,json(data),NULL,created,updated FROM records WHERE collection_id = ? AND id IN ({})",
+            "SELECT _id,json(_data),NULL,_created,_updated FROM _records WHERE _collection_id = ? AND _id IN ({})",
             id_list
         );
         let conn = self.get_data_read().await;

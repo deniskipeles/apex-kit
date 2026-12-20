@@ -212,7 +212,7 @@ async fn deleting_a_collection_cascades_records_relations_and_field_map() {
     assert_eq!(
         count(
             &conn,
-            &format!("SELECT COUNT(*) FROM records WHERE collection_id = {books}")
+            &format!("SELECT COUNT(*) FROM _records WHERE _collection_id = {books}")
         ),
         1
     );
@@ -222,7 +222,7 @@ async fn deleting_a_collection_cascades_records_relations_and_field_map() {
     assert_eq!(
         count(
             &conn,
-            &format!("SELECT COUNT(*) FROM records WHERE collection_id = {books}")
+            &format!("SELECT COUNT(*) FROM _records WHERE _collection_id = {books}")
         ),
         0,
         "records must be gone"

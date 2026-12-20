@@ -673,7 +673,7 @@ backwards.
 
 The query engine is a read path, and the guarantees hold for both dialects:
 
-- **Row-level security is compiled in.** Every `FROM records` in the statement — the source,
+- **Row-level security is compiled in.** Every `FROM _records` in the statement — the source,
   joins, expands, CTE steps and subqueries — carries the collection's read policy. A policy
   that denies everything produces `1=0`, so a non-root read is masked (empty result) while a
   root read is refused with `403`. Only `TrustedScript` (server-side QuickJS) skips it.
@@ -860,7 +860,7 @@ first and falls back to the current scope without one — it does not take a col
 ```javascript
 const counted = $db.query({
     collection: "posts",
-    select: { n: { "@raw": { sql: "SELECT COUNT(*) FROM records WHERE collection_id = ?", params: [1] } } }
+    select: { n: { "@raw": { sql: "SELECT COUNT(*) FROM _records WHERE _collection_id = ?", params: [1] } } }
 });
 ```
 

@@ -61,7 +61,7 @@ impl CollectionStore for ApexKit {
         let id = self
             .data_batcher
             .insert(
-                "INSERT INTO collections (name,schema,index_key) VALUES (?1,?2,?3)".into(),
+                "INSERT INTO _collections (_name,_schema,_index_key) VALUES (?1,?2,?3)".into(),
                 vec![name.into_val(), schema_str.into_val(), idx.into_val()],
             )
             .await
@@ -86,7 +86,7 @@ impl CollectionStore for ApexKit {
     ) -> std::result::Result<Option<Collection>, Box<dyn std::error::Error + Send + Sync>> {
         let conn = self.get_data_read().await;
         let mut stmt =
-            conn.prepare("SELECT id,name,schema,index_key FROM collections WHERE id = ?1")?;
+            conn.prepare("SELECT _id,_name,_schema,_index_key FROM _collections WHERE _id = ?1")?;
         let mut rows = stmt.query(params![id])?;
         match rows.next()? {
             Some(row) => Ok(Some(row_to_collection(row)?)),
@@ -98,7 +98,7 @@ impl CollectionStore for ApexKit {
         &self,
     ) -> std::result::Result<Vec<Collection>, Box<dyn std::error::Error + Send + Sync>> {
         let conn = self.get_data_read().await;
-        let mut stmt = conn.prepare("SELECT id,name,schema,index_key FROM collections")?;
+        let mut stmt = conn.prepare("SELECT _id,_name,_schema,_index_key FROM _collections")?;
         let mut rows = stmt.query([])?;
         let mut cols = Vec::new();
         while let Some(row) = rows.next()? {
@@ -148,7 +148,7 @@ impl CollectionStore for ApexKit {
         if let Some(n) = name {
             self.data_batcher
                 .execute(
-                    "UPDATE collections SET name = ?1 WHERE id = ?2".into(),
+                    "UPDATE _collections SET _name = ?1 WHERE _id = ?2".into(),
                     vec![n.into_val(), id.into_val()],
                 )
                 .await
@@ -161,7 +161,7 @@ impl CollectionStore for ApexKit {
             let s_str = serde_json::to_string(&s)?;
             self.data_batcher
                 .execute(
-                    "UPDATE collections SET schema = ?1 WHERE id = ?2".into(),
+                    "UPDATE _collections SET _schema = ?1 WHERE _id = ?2".into(),
                     vec![s_str.into_val(), id.into_val()],
                 )
                 .await
@@ -182,8 +182,8 @@ impl CollectionStore for ApexKit {
                         // jsonb_* keeps migrated rows as compact binary JSON; json_extract
                         // would store an object or array value as a quoted string.
                         let sql = format!(
-                            "UPDATE records SET data = jsonb_remove(jsonb_set(data,'$.{}',jsonb_extract(data,'$.{}')),'$.{}') \
-                             WHERE collection_id = ? AND json_type(data,'$.{}') IS NOT NULL",
+                            "UPDATE _records SET _data = jsonb_remove(jsonb_set(_data,'$.{}',jsonb_extract(_data,'$.{}')),'$.{}') \
+                             WHERE _collection_id = ? AND json_type(_data,'$.{}') IS NOT NULL",
                             new_name, old_name, old_name, old_name
                         );
                         self.data_batcher
@@ -207,8 +207,8 @@ impl CollectionStore for ApexKit {
                         // jsonb_* keeps migrated rows as compact binary JSON; json_extract
                         // would store an object or array value as a quoted string.
                         let sql = format!(
-                            "UPDATE records SET data = jsonb_remove(jsonb_set(data,'$.{}',jsonb_extract(data,'$.{}')),'$.{}') \
-                             WHERE collection_id = ? AND json_type(data,'$.{}') IS NOT NULL",
+                            "UPDATE _records SET _data = jsonb_remove(jsonb_set(_data,'$.{}',jsonb_extract(_data,'$.{}')),'$.{}') \
+                             WHERE _collection_id = ? AND json_type(_data,'$.{}') IS NOT NULL",
                             new_name, old_name, old_name, old_name
                         );
                         self.data_batcher
@@ -242,7 +242,7 @@ impl CollectionStore for ApexKit {
                     let still_exists = s.fields.values().any(|new_def| new_def.uid == old_def.uid);
                     if !still_exists {
                         let sql = format!(
-                            "UPDATE records SET data = json_remove(data,'$.{}') WHERE collection_id = ? AND json_type(data,'$.{}') IS NOT NULL",
+                            "UPDATE _records SET _data = json_remove(_data,'$.{}') WHERE _collection_id = ? AND json_type(_data,'$.{}') IS NOT NULL",
                             old_name, old_name
                         );
                         self.data_batcher
@@ -263,7 +263,7 @@ impl CollectionStore for ApexKit {
                         .any(|new_def| new_def.uid == old_def.uid);
                     if !still_exists {
                         let sql = format!(
-                            "UPDATE records SET data = json_remove(data,'$.{}') WHERE collection_id = ? AND json_type(data,'$.{}') IS NOT NULL",
+                            "UPDATE _records SET _data = json_remove(_data,'$.{}') WHERE _collection_id = ? AND json_type(_data,'$.{}') IS NOT NULL",
                             old_name, old_name
                         );
                         self.data_batcher
@@ -342,7 +342,7 @@ impl CollectionStore for ApexKit {
         // the collection's relation-field map in the same statement.
         self.data_batcher
             .execute(
-                "DELETE FROM collections WHERE id = ?1".into(),
+                "DELETE FROM _collections WHERE _id = ?1".into(),
                 vec![id.into_val()],
             )
             .await

@@ -237,7 +237,7 @@ Two rules that follow from this:
 
 - **Prefer behaviour over string assertions.** The policy tests matched compiled SQL
   substrings and broke on every formatting change. They now execute the SQL against an
-  in-memory SQLite `records` table and assert the matched rows.
+  in-memory SQLite `_records` table and assert the matched rows.
 - **A failure is a bug report until proven otherwise.** Check the production code before
   editing the assertion; five of the six classes above were product bugs.
 
@@ -370,8 +370,19 @@ Rules for doc edits:
 Uniqueness lives in `data.db`, not in Rust. Read this before touching
 `database/sqlite/{setup,utils}.rs` or the record write path.
 
+**System names are `_`-prefixed.** Everything the engine reserves in `data.db`
+carries the prefix: the `_records` and `_collections` tables, and the
+`_id`, `_collection_id`, `_data`, `_created`, `_updated`, `_name`, `_schema`,
+`_index_key` columns. A user field named `id`, `data` or `created` therefore
+never shares a name with a system column. Write new SQL against these names; the
+only place that maps a user-facing name (`id`, `created`, `updated`) onto a
+column is `query/filter.rs::column_sql` and `query/v2/compiler.rs::default_projection`.
+
+`setup_data` renames a pre-prefix database in place on first boot
+(`migrate_legacy_data_names`), so `records`/`collections` never survive a start.
+
 **Indexes, not a side table.** A schema's constraints are compiled to partial
-expression indexes on `records`. `_unique_values` is dropped at boot; there is no
+expression indexes on `_records`. `_unique_values` is dropped at boot; there is no
 `enforce_uniqueness`, `commit_uniqueness`, `check_conflict` or
 `serialize_unique_val` any more. SQLite rejects the duplicate inside the
 statement that would have written it, so a failed write changes nothing and
@@ -384,8 +395,8 @@ needs no compensating rollback.
 | `idx_c_` | `composite_unique` tuple, FNV-1a hash of the field uids | yes |
 | `idx_n_` | field or relation `sql_indexed` | no |
 
-Every index is partial on `collection_id = <id>` (two collections may hold the
-same value) and the UNIQUE ones also require `json_extract(data, '$.field') IS
+Every index is partial on `_collection_id = <id>` (two collections may hold the
+same value) and the UNIQUE ones also require `json_extract(_data, '$.field') IS
 NOT NULL` (a missing value never collides). Values are compared with SQLite's
 own type ordering, so `42` and `"42"` stay distinct — the same rule the old Rust
 comparison used.
@@ -423,7 +434,7 @@ name or by id).
 
 | Trigger | Effect |
 | :--- | :--- |
-| `trg_relations_on_insert` | rows from `json_extract(NEW.data, '$.rel')` |
+| `trg_relations_on_insert` | rows from `json_extract(NEW._data, '$.rel')` |
 | `trg_relations_on_update` | delete this record's rows, re-derive them |
 | `trg_relations_on_delete` | drop the rows on both sides |
 | `trg_collection_cascade` | records, relation rows, field map in one statement |
@@ -477,9 +488,9 @@ SQLite backend dispatches on `is_v2_query`.
   TrustedScript}`. `@raw` and RLS bypass exist only for `TrustedScript`, and `$db.query`
   additionally requires a read-only statement.
 - **RLS is compiled per collection** into an `{ALIAS}` template and applied to every
-  `FROM records <alias>`, so joins and CTE steps are filtered too. A non-root predicate of
+  `FROM _records <alias>`, so joins and CTE steps are filtered too. A non-root predicate of
   `1=0` masks rows instead of failing the request.
-- **Expressions** use `json_extract(alias.data,'$.field')` so the partial expression
+- **Expressions** use `json_extract(alias._data,'$.field')` so the partial expression
   indexes still apply, and numeric fields are `CAST(... AS REAL)` before comparison.
 - **User-facing contract** — `docs/usage/query-engine.md`. Its `json` blocks are parsed by
   `documented_examples_parse` in `ast.rs`, so changing a payload shape without updating the

@@ -1,4 +1,4 @@
-//! Total-SQL uniqueness: schema-managed partial expression indexes on `records`
+//! Total-SQL uniqueness: schema-managed partial expression indexes on `_records`
 //! replace the old `_unique_values` side table. These tests drive the real
 //! SQLite paths (indexes, the `_applied_indexes` ledger, the write manager).
 

@@ -75,7 +75,7 @@ impl SqlBuilder {
         let mut params: Vec<rusqlite::types::Value> = vec![];
         params.push(rusqlite::types::Value::Integer(collection_id));
 
-        let mut where_clause = "WHERE collection_id = ?".to_string();
+        let mut where_clause = "WHERE _collection_id = ?".to_string();
 
         // --- ROW-LEVEL SECURITY PUSHDOWN ---
         if let Some(rls) = options.rls_sql {
@@ -93,7 +93,7 @@ impl SqlBuilder {
             }
         }
 
-        let count_sql = format!("SELECT COUNT(*) FROM records {}", where_clause);
+        let count_sql = format!("SELECT COUNT(*) FROM _records {}", where_clause);
 
         // --- SELECT CLAUSE ---
         // Column 1: ID
@@ -107,7 +107,7 @@ impl SqlBuilder {
                 let paths = smart_split(expand_str);
                 build_expand_json_object(
                     paths,
-                    "records",
+                    "_records",
                     0,
                     collection_name,
                     collection_id,
@@ -121,9 +121,9 @@ impl SqlBuilder {
             "NULL".to_string()
         };
 
-        // [UPDATED] Added records.created, records.updated to SELECT
+        // [UPDATED] Added _records._created, _records._updated to SELECT
         let mut sql = format!(
-            "SELECT records.id, json(records.data), {}, records.created, records.updated FROM records {}",
+            "SELECT _records._id, json(_records._data), {}, _records._created, _records._updated FROM _records {}",
             expand_col_sql, where_clause
         );
 
@@ -134,20 +134,20 @@ impl SqlBuilder {
             // [UPDATED] Handle system fields explicitly in sort
             if field == "id" || field == "created" || field == "updated" {
                 sql.push_str(&format!(
-                    " ORDER BY records.{} {}",
+                    " ORDER BY _records._{} {}",
                     field,
                     if desc { "DESC" } else { "ASC" }
                 ));
             } else {
                 // Otherwise sort by JSON data field
                 sql.push_str(&format!(
-                    " ORDER BY records.data ->> '{}' {}",
+                    " ORDER BY _records._data ->> '{}' {}",
                     field,
                     if desc { "DESC" } else { "ASC" }
                 ));
             }
         } else {
-            sql.push_str(" ORDER BY records.id DESC");
+            sql.push_str(" ORDER BY _records._id DESC");
         }
 
         let (limit, offset) = if options.limit.is_some() || options.offset.is_some() {
@@ -285,7 +285,7 @@ pub fn build_expand_json_object(
             "".to_string()
         };
         let order_clause = if !limit_clause.is_empty() || !offset_clause.is_empty() {
-            format!(" ORDER BY {}.id DESC", rel_alias)
+            format!(" ORDER BY {}._id DESC", rel_alias)
         } else {
             "".to_string()
         };
@@ -346,7 +346,7 @@ pub fn build_expand_json_object(
         );
 
         let target_record_json = format!(
-            "json_object('id', {}.id, 'data', json({}.data), 'created', {}.created, 'updated', {}.updated, 'expand', {})",
+            "json_object('id', {0}._id, 'data', json({1}._data), 'created', {2}._created, 'updated', {3}._updated, 'expand', {4})",
             target_alias, target_alias, target_alias, target_alias, nested_expand_sql
         );
 
@@ -359,11 +359,11 @@ pub fn build_expand_json_object(
             let (join_target, join_condition) = if reverse_lookup {
                 (
                     format!(
-                        "JOIN records {} ON {}.origin_rec_id = {}.id",
+                        "JOIN _records {} ON {}.origin_rec_id = {}._id",
                         target_alias, rel_alias, target_alias
                     ),
                     format!(
-                        "WHERE {}.target_rec_id = {}.id \
+                        "WHERE {}.target_rec_id = {}._id \
                          AND {}.origin_col_id = {} \
                          AND {}.target_col_id = {} \
                          AND {}.rel_name = '{}'",
@@ -380,11 +380,11 @@ pub fn build_expand_json_object(
             } else {
                 (
                     format!(
-                        "JOIN records {} ON {}.target_rec_id = {}.id",
+                        "JOIN _records {} ON {}.target_rec_id = {}._id",
                         target_alias, rel_alias, target_alias
                     ),
                     format!(
-                        "WHERE {}.origin_rec_id = {}.id \
+                        "WHERE {}.origin_rec_id = {}._id \
                          AND {}.rel_name = '{}'",
                         rel_alias, parent_alias, rel_alias, relation_name
                     ),
@@ -401,11 +401,11 @@ pub fn build_expand_json_object(
         } else {
             // Case B: Return ARRAY (Only when parent reverse-expands non-unique children)
             let join_target = format!(
-                "JOIN records {} ON {}.origin_rec_id = {}.id",
+                "JOIN _records {} ON {}.origin_rec_id = {}._id",
                 target_alias, rel_alias, target_alias
             );
             let join_condition = format!(
-                "WHERE {}.target_rec_id = {}.id \
+                "WHERE {}.target_rec_id = {}._id \
                  AND {}.origin_col_id = {} \
                  AND {}.target_col_id = {} \
                  AND {}.rel_name = '{}'",
@@ -425,7 +425,7 @@ pub fn build_expand_json_object(
                    FROM _relations {} \
                    {} \
                    {} \
-                   GROUP BY {}.id \
+                   GROUP BY {}._id \
                    {} {} {} \
                ))",
                 target_record_json,
