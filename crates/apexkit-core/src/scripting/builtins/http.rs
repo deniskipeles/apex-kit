@@ -100,11 +100,11 @@ impl Resolve for SsrfSafeResolver {
         let host = name.as_str().to_string();
         let access = self.access;
         Box::pin(async move {
-            let resolved = tokio::net::lookup_host((host.as_str(), 0))
-                .await
-                .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> {
+            let resolved = tokio::net::lookup_host((host.as_str(), 0)).await.map_err(
+                |e| -> Box<dyn std::error::Error + Send + Sync> {
                     format!("DNS lookup failed for '{host}': {e}").into()
-                })?;
+                },
+            )?;
 
             let mut addrs: Vec<SocketAddr> = Vec::new();
             for addr in resolved {
@@ -183,7 +183,9 @@ fn check_net_policy(
         .to_ascii_lowercase();
 
     if deny.iter().any(|p| host_matches(&h, p)) {
-        return Err(format!("Network request to '{host}' denied by APEXKIT_NET_DENY"));
+        return Err(format!(
+            "Network request to '{host}' denied by APEXKIT_NET_DENY"
+        ));
     }
 
     if !allow.is_empty() {
@@ -488,16 +490,8 @@ pub fn register_fetch<'js>(ctx: &Ctx<'js>, app_ctx: Arc<dyn ScriptContext>) -> R
                     }
 
                     let res = match execute_http_request(
-                        url,
-                        method,
-                        headers,
-                        body,
-                        redirect,
-                        timeout_ms,
-                        task_id,
-                        scope_str,
-                        is_root,
-                        self_port,
+                        url, method, headers, body, redirect, timeout_ms, task_id, scope_str,
+                        is_root, self_port,
                     )
                     .await
                     {
@@ -718,7 +712,10 @@ mod net_policy_tests {
     fn root_scripts_reach_everything() {
         let metadata = access("169.254.169.254", Some(80), true);
         assert_eq!(metadata.unwrap(), NetAccess::All);
-        assert_eq!(access("localhost", Some(8080), true).unwrap(), NetAccess::All);
+        assert_eq!(
+            access("localhost", Some(8080), true).unwrap(),
+            NetAccess::All
+        );
     }
 
     #[test]
@@ -734,8 +731,7 @@ mod net_policy_tests {
         );
         assert_eq!(matched.unwrap(), NetAccess::All);
 
-        let unmatched =
-            check_net_policy("example.com", Some(443), false, SELF_PORT, &allow, &[]);
+        let unmatched = check_net_policy("example.com", Some(443), false, SELF_PORT, &allow, &[]);
         assert!(unmatched.is_err(), "a non-matching host is refused");
     }
 
