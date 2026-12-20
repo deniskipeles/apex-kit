@@ -13,10 +13,8 @@ use tera::Tera;
 use tiny_skia::{Pixmap, Transform};
 use usvg::{Options, Tree};
 
-const ROBOTO_REGULAR_URL: &str =
-    "https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Me5Q.ttf";
-const ROBOTO_BOLD_URL: &str =
-    "https://fonts.gstatic.com/s/roboto/v30/KFOlCnqEu92Fr1MmWUlvAw.ttf";
+const ROBOTO_REGULAR_URL: &str = "https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Me5Q.ttf";
+const ROBOTO_BOLD_URL: &str = "https://fonts.gstatic.com/s/roboto/v30/KFOlCnqEu92Fr1MmWUlvAw.ttf";
 
 fn looks_like_sfnt(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0x00, 0x01, 0x00, 0x00])
