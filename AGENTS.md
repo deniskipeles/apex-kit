@@ -24,6 +24,7 @@ Read §1 and §2 before touching anything. Everything else is reference.
 15. [SQL storage invariants](#15-sql-storage-invariants)
 16. [Query engine v2](#16-query-engine-v2)
 17. [Scripting sandbox](#17-scripting-sandbox-node-compatibility-and-the-network-guard)
+18. [Releases](#18-releases)
 
 ## 1. Hard rules
 
@@ -594,3 +595,44 @@ not build artifacts.
 in `crates/apexkit-core/Cargo.toml`. Newer releases make
 `pkcs1::RsaPublicKey` generic over the uint type and `llrt_crypto` stops
 compiling with "type annotations needed".
+
+## 18. Releases
+
+`.github/workflows/build.yml` (`Build and Publish ApexKit`) is the only release path. It
+compiles every artifact on its own native runner; nothing is cross-compiled from Linux any
+more, so `build-all.sh` (zig, macOS SDK stubs, `cargo-zigbuild`) and `publish-hf.sh` are the
+legacy local path. Do not run either of them here.
+
+| Target | Runner | Profile | Features | Archive |
+| --- | --- | --- | --- | --- |
+| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | release / release-small | default (ONNX) | `.tar.gz` |
+| `x86_64-unknown-linux-musl` | `ubuntu-latest` | release / release-small | `--no-default-features` | `.tar.gz` |
+| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` | release / release-small | `--no-default-features` | `.tar.gz` |
+| `x86_64-pc-windows-msvc` | `windows-latest` | release / release-small | `--no-default-features` | `.zip` |
+| `aarch64-apple-darwin` | `macos-15` | release / release-small | `--no-default-features` | `.tar.gz` |
+| `x86_64-apple-darwin` | `macos-15-intel` | release / release-small | `--no-default-features` | `.tar.gz` |
+
+Assets are named `apexkit-<target>-<perf|small>.<ext>`, so the README table and the release
+must agree on the triple. Windows moved from `-windows-gnu` to `-windows-msvc` with beta.3:
+the runner has MSVC, and mingw was only ever a workaround for cross-compiling from Linux.
+
+- **Runner labels:** `macos-14` fails immediately ("configuration ... is not supported") and
+  `macos-13` sits in the queue forever on this repo. Use `macos-15` (arm64) and
+  `macos-15-intel` (x86_64); both were probed. `ubuntu-24.04-arm` works for the musl arm64
+  build, which is why that target needs no cross linker.
+- **Verifying before a tag:** `workflow_dispatch` runs the whole matrix but skips `publish`,
+  which is gated on `refs/tags/v*`. Dispatch on `main`, fix failures, and only then tag: the
+  tag run then restores the rust-cache that the dispatch run saved and finishes far faster.
+- **Publishing:** the `publish` job needs `secrets.PUBLIC_REPO_PAT` (verified: account
+  `deniskipeles`, admin on `deniskipeles/apexkit`). It force-syncs `README.md`, `docs/`,
+  `hosting/`, `Dockerfile` and the logo to the public repo, then creates the release there
+  with all 12 archives plus `checksums.txt`. That public repo is the download URL in the
+  README. `HF_TOKEN` is **not** configured, so the Hugging Face dataset is stale; do not
+  point README links at it.
+- **Cost:** a cold matrix run is roughly an hour of wall clock (12 parallel jobs, vendored
+  OpenSSL plus protobuf C++ dominate). Never iterate on a release run to debug Rust; use
+  `OpenHands Rust Check` for that.
+- **OpenGraph fonts:** the renderer loads only the two Roboto faces it downloads itself and
+  no longer scans host fonts, so images are identical on every OS. If the download fails it
+  warns and falls back to the host's first family; a "Roboto unavailable" warning means
+  `fonts.gstatic.com` was unreachable, not a broken build.

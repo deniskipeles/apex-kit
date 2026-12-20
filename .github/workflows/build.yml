@@ -1,218 +1,295 @@
 name: Build and Publish ApexKit
 
+# Every artifact in the release matrix is compiled on its own native runner
+# instead of being cross-compiled from Linux: no zig, no macOS SDK stubs, no
+# cargo-xwin. A `workflow_dispatch` run builds the whole matrix without
+# publishing, which is how the matrix is verified before a tag is pushed.
+
 on:
   push:
     tags: [ "v*" ]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
-  OPENSSL_STATIC: 1
-  PKG_CONFIG_ALL_STATIC: 1
-
-permissions:
-  contents: write
+  CARGO_INCREMENTAL: "0"
+  OPENSSL_STATIC: "1"
+  OPENSSL_NO_ASM: "1"
+  PKG_CONFIG_ALL_STATIC: "1"
 
 jobs:
-  build:
-    name: Build ${{ matrix.os_name }}
+  dashboard:
+    name: Build the admin dashboard
     runs-on: ubuntu-latest
-    # Define these globally at the job level so both "check" and "build" steps inherit them
-    env:
-      CFLAGS: "-msse4.1 -mssse3 -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
-      CXXFLAGS: "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: admin-ui/package-lock.json
+
+      - name: Build the UI
+        working-directory: admin-ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboard
+          path: admin-ui/dist
+          retention-days: 7
+
+  build:
+    name: ${{ matrix.triple }} (${{ matrix.tag }})
+    needs: dashboard
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
-            os_name: Linux
-            binary_name: apexkit
-            extension: ""
-          - target: x86_64-pc-windows-msvc
-            os_name: Windows
-            binary_name: apexkit
-            extension: ".exe"
+          - triple: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            profile: release
+            tag: perf
+            features: ""
+            ext: ""
+            archive: tar.gz
+          - triple: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            profile: release-small
+            tag: small
+            features: ""
+            ext: ""
+            archive: tar.gz
+          - triple: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            profile: release
+            tag: perf
+            features: "--no-default-features"
+            ext: ""
+            archive: tar.gz
+          - triple: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            profile: release-small
+            tag: small
+            features: "--no-default-features"
+            ext: ""
+            archive: tar.gz
+          - triple: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+            profile: release
+            tag: perf
+            features: "--no-default-features"
+            ext: ""
+            archive: tar.gz
+          - triple: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+            profile: release-small
+            tag: small
+            features: "--no-default-features"
+            ext: ""
+            archive: tar.gz
+          - triple: x86_64-pc-windows-msvc
+            os: windows-latest
+            profile: release
+            tag: perf
+            features: "--no-default-features"
+            ext: ".exe"
+            archive: zip
+          - triple: x86_64-pc-windows-msvc
+            os: windows-latest
+            profile: release-small
+            tag: small
+            features: "--no-default-features"
+            ext: ".exe"
+            archive: zip
+          - triple: aarch64-apple-darwin
+            os: macos-15
+            profile: release
+            tag: perf
+            features: "--no-default-features"
+            ext: ""
+            archive: tar.gz
+          - triple: aarch64-apple-darwin
+            os: macos-15
+            profile: release-small
+            tag: small
+            features: "--no-default-features"
+            ext: ""
+            archive: tar.gz
+          - triple: x86_64-apple-darwin
+            os: macos-15-intel
+            profile: release
+            tag: perf
+            features: "--no-default-features"
+            ext: ""
+            archive: tar.gz
+          - triple: x86_64-apple-darwin
+            os: macos-15-intel
+            profile: release-small
+            tag: small
+            features: "--no-default-features"
+            ext: ""
+            archive: tar.gz
 
     steps:
-      - name: Free Disk Space
+      - uses: actions/checkout@v4
+
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          df -h /
 
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Download Tailwind CSS
-        run: |
-          mkdir -p static
-
-      - name: Install System Dependencies
+      - name: Install build dependencies (Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm ninja-build mingw-w64 nasm perl cmake pkg-config libssl-dev protobuf-compiler
-          # Create compiler symlinks required by cc-rs for cross-compiling to MSVC on Linux
-          sudo ln -sf /usr/bin/clang /usr/bin/clang-cl
-          sudo ln -sf /usr/bin/llvm-ar /usr/bin/llvm-lib
+          sudo apt-get install -y --no-install-recommends \
+            cmake pkg-config perl nasm clang libclang-dev ninja-build musl-tools
+          if [ "${{ matrix.triple }}" = "aarch64-unknown-linux-musl" ]; then
+            {
+              echo "CC_aarch64_unknown_linux_musl=musl-gcc"
+              echo "AR_aarch64_unknown_linux_musl=ar"
+              echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc"
+            } >> "$GITHUB_ENV"
+          fi
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 18
-
-      - name: Build Admin UI
-        working-directory: admin-ui
-        run: |
-          npm install
-          npm run build
-
-      - name: Move Admin Assets
-        run: |
-          mkdir -p static/dashboard
-          cp -r admin-ui/dist/* static/dashboard/
-
-      - name: Install Rust Toolchain
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.triple }}
 
-      - name: Install cargo-xwin (for Windows MSVC)
-        if: matrix.target == 'x86_64-pc-windows-msvc'
-        run: |
-          cargo install cargo-xwin --locked
+      - name: Cache Cargo registry, git deps and target dir
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.triple }}-${{ matrix.profile }}
 
-      # - name: Check and Auto-download SDK
-      #   if: matrix.target == 'x86_64-pc-windows-msvc'
-      #   run: |
-      #     # This compiles the dependencies but stops before linking, 
-      #     # forcing cargo-xwin to automatically download and extract the SDK.
-      #     cargo xwin check --target x86_64-pc-windows-msvc --release
-      - name: Download SDK via Empty Project
-        if: matrix.target == 'x86_64-pc-windows-msvc'
-        run: |
-          mkdir -p /tmp/dummy
-          (
-            cd /tmp/dummy
-            cargo init --bin --name dummy
-            cargo xwin check --target x86_64-pc-windows-msvc
-          )
-          rm -rf /tmp/dummy
+      # rust-embed reads ../../static/ at compile time, so the built dashboard has
+      # to be in place before cargo runs or the binary ships the stub page.
+      - name: Restore the built dashboard
+        uses: actions/download-artifact@v4
+        with:
+          name: dashboard
+          path: static/dashboard
 
-      - name: Apply Case-Sensitivity Symlinks
-        if: matrix.target == 'x86_64-pc-windows-msvc'
-        run: |
-          # Create the case-correct symlinks in the automatically populated cache
-          XWIN_UM_DIR="$HOME/.cache/cargo-xwin/xwin/sdk/lib/um/x86_64"
-          ln -sf "$XWIN_UM_DIR/directml.lib" "$XWIN_UM_DIR/DirectML.lib"
-          ln -sf "$XWIN_UM_DIR/pathcch.lib" "$XWIN_UM_DIR/PathCch.lib"
-
-      - name: Build (${{ matrix.target }})
-        run: |
-          if [ "${{ matrix.target }}" == "x86_64-pc-windows-msvc" ]; then
-            OPENSSL_NO_ASM=1 RUSTFLAGS="-C target-feature=+crt-static -C debuginfo=0 -C link-arg=/DEBUG:NONE" cargo xwin build --target ${{ matrix.target }} --release -p apexkit-cli  --no-default-features
-          else
-            cargo build --target ${{ matrix.target }} --release -p apexkit-cli
-          fi
-
-      - name: Prepare Artifacts
+      - name: Build ${{ matrix.triple }} (${{ matrix.profile }})
         shell: bash
         run: |
+          cargo build --locked --profile ${{ matrix.profile }} \
+            --target ${{ matrix.triple }} -p apexkit-cli ${{ matrix.features }}
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p dist
-          # Locate built binary (cargo xwin builds directly into standard target directories)
-          SRC_BIN="target/${{ matrix.target }}/release/apexkit-cli${{ matrix.extension }}"
-          BIN_NAME="apexkit${{ matrix.extension }}"
-          
-          cp "$SRC_BIN" "$BIN_NAME"
-
-          if [ "${{ matrix.os_name }}" == "Windows" ]; then
-            # Windows: Zip compression
-            DEST_ARCHIVE="dist/${{ matrix.binary_name }}-${{ matrix.target }}.zip"
-            zip "$DEST_ARCHIVE" "$BIN_NAME"
+          cp "target/${{ matrix.triple }}/${{ matrix.profile }}/apexkit-cli${{ matrix.ext }}" \
+             "dist/apexkit${{ matrix.ext }}"
+          cd dist
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            if command -v 7z >/dev/null 2>&1; then
+              7z a -tzip "apexkit-${{ matrix.triple }}-${{ matrix.tag }}.zip" \
+                "apexkit${{ matrix.ext }}" >/dev/null
+            else
+              powershell -NoProfile -Command \
+                "Compress-Archive -Path 'apexkit${{ matrix.ext }}' \
+                 -DestinationPath 'apexkit-${{ matrix.triple }}-${{ matrix.tag }}.zip' -Force"
+            fi
           else
-            # Linux: Tar.gz compression
-            DEST_ARCHIVE="dist/${{ matrix.binary_name }}-${{ matrix.target }}.tar.gz"
-            tar -czvf "$DEST_ARCHIVE" "$BIN_NAME"
+            tar -czf "apexkit-${{ matrix.triple }}-${{ matrix.tag }}.tar.gz" \
+              "apexkit${{ matrix.ext }}"
           fi
+          rm -f "apexkit${{ matrix.ext }}"
+          ls -lh
 
-      - name: Upload to Actions
+      # Every job here builds on its own architecture, so the binary can be run
+      # to prove it links and starts rather than merely existing.
+      - name: Smoke test the binary
+        shell: bash
+        run: ./dist/apexkit${{ matrix.ext }} --version
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: binary-${{ matrix.target }}
+          name: apexkit-${{ matrix.triple }}-${{ matrix.tag }}
           path: dist/*
-          retention-days: 1
+          retention-days: 7
 
-  publish_to_public:
-    name: Publish to Public Repo
+  publish:
+    name: Publish ${{ github.ref_name }}
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      # 1. Checkout the PRIVATE repo to grab Dockerfile and README
-      - name: Checkout Private Repo
+      - name: Checkout the source repo
         uses: actions/checkout@v4
         with:
-          path: private-repo
+          path: source
 
-      # 2. Checkout the PUBLIC repo to push files
-      - name: Checkout Public Repo
+      - name: Checkout the public repo
         uses: actions/checkout@v4
         with:
           repository: deniskipeles/apexkit
           token: ${{ secrets.PUBLIC_REPO_PAT }}
-          path: public-repo
+          path: public
 
-      # 3. Download binaries from the build job
-      - name: Download all binaries
+      - name: Download every artifact
         uses: actions/download-artifact@v4
         with:
-          path: all-binaries
+          path: artifacts
           merge-multiple: true
+          pattern: apexkit-*
 
-      # 4. Generate Checksums
-      - name: Generate Checksums
+      - name: Stage artifacts and checksums
         run: |
-          cd all-binaries
-          sha256sum * > checksums.txt
+          set -euo pipefail
+          mkdir -p dist
+          cp artifacts/* dist/
+          cd dist
+          sha256sum apexkit-* > checksums.txt
           cat checksums.txt
 
-      # 5. Sync Dockerfile, README, docs, hosting and logo to Public Repo
-      - name: Update Public Repo Files
+      - name: Sync docs and assets to the public repo
         run: |
-          # 1. Copy standard files from private to public workspace
-          cp private-repo/Dockerfile public-repo/ 2>/dev/null || :
-          cp private-repo/README.md public-repo/ 2>/dev/null || :
-          cp -r private-repo/docs public-repo/ 2>/dev/null || :
-          cp -r private-repo/hosting public-repo/ 2>/dev/null || :
-          
-          # 2. Copy the logo file
-          # Ensure the directory exists in the public repo first
-          mkdir -p public-repo/static/images
-          cp private-repo/static/images/apexkit-logo.svg public-repo/static/images/
-          
-          cd public-repo
+          set -euo pipefail
+          cp source/Dockerfile public/ 2>/dev/null || :
+          cp source/README.md public/ 2>/dev/null || :
+          cp -r source/docs public/ 2>/dev/null || :
+          cp -r source/hosting public/ 2>/dev/null || :
+          mkdir -p public/static/images
+          cp source/static/images/apexkit-logo.svg public/static/images/
+
+          cd public
           git config user.name "GitHub Actions Bot"
           git config user.email "actions@github.com"
-          
-          # 3. Add all files including the new static directory
-          git add Dockerfile README.md docs hosting static/images
-          
-          # Commit only if there are changes
-          git diff --quiet && git diff --staged --quiet || git commit -m "Sync assets and docs for release ${{ github.ref_name }}"
-          git push -f origin main
-          
-          # Create the tag on the public repo so the release attaches correctly
-          git tag ${{ github.ref_name }} || true
-          git push -f origin ${{ github.ref_name }} || true
+          git add -A Dockerfile README.md docs hosting static/images
+          if ! git diff --quiet || ! git diff --staged --quiet; then
+            git commit -m "Sync assets and docs for release ${{ github.ref_name }}"
+          fi
+          git push -f origin HEAD:main
+          git tag -f ${{ github.ref_name }}
+          git push -f origin ${{ github.ref_name }}
 
-      # 6. Create the Release on the PUBLIC Repo using the PAT
-      - name: Create Release on Public Repo
-        uses: softprops/action-gh-release@v1
+      - name: Create the release
+        uses: softprops/action-gh-release@v2
         with:
           repository: deniskipeles/apexkit
           token: ${{ secrets.PUBLIC_REPO_PAT }}
-          files: all-binaries/*
+          files: dist/*
           tag_name: ${{ github.ref_name }}
           name: Release ${{ github.ref_name }}
           draft: false
