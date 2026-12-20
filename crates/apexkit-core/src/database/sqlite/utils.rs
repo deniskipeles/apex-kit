@@ -46,7 +46,7 @@ pub fn row_to_record(
             }
         }
         rusqlite::types::ValueRef::Text(s) => {
-            // Fallback for legacy text data or if the query used `json(data)`
+            // Fallback for legacy text data or if the query used `json(_data)`
             serde_json::from_str(std::str::from_utf8(s).unwrap_or("{}"))?
         }
         _ => serde_json::json!({}),

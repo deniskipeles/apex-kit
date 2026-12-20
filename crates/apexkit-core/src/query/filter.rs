@@ -86,7 +86,7 @@ fn escape_json_path(path: &str) -> String {
     path.replace('\'', "''")
 }
 
-/// `json_extract(<alias>.data, '$.a.b')`, or the real column for system fields.
+/// `json_extract(<alias>._data, '$.a.b')`, or the real column for system fields.
 ///
 /// `json_extract` (not `->>`) keeps every partial expression index in
 /// `_applied_indexes` usable by the query planner.
@@ -643,14 +643,14 @@ fn inline_condition(
             let matches = format!("value IN ({})", list);
             Ok(match op {
                 FilterOp::AnyIn => format!(
-                    "(json_type({alias}.data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each({alias}.data, '$.{path}') WHERE {matches}))"
+                    "(json_type({alias}._data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each({alias}._data, '$.{path}') WHERE {matches}))"
                 ),
                 FilterOp::AllIn => format!(
-                    "(json_type({alias}.data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each({alias}.data, '$.{path}') WHERE {matches}) = {})",
+                    "(json_type({alias}._data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each({alias}._data, '$.{path}') WHERE {matches}) = {})",
                     deduped.len()
                 ),
                 _ => format!(
-                    "(json_type({alias}.data, '$.{path}') IS NULL OR json_type({alias}.data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each({alias}.data, '$.{path}') WHERE {matches}))"
+                    "(json_type({alias}._data, '$.{path}') IS NULL OR json_type({alias}._data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each({alias}._data, '$.{path}') WHERE {matches}))"
                 ),
             })
         }

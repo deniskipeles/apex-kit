@@ -792,7 +792,7 @@ pub async fn compile_to_sql_aliased(
             // Owner fields store the user id as a number in JSONB, while older
             // rows may hold it as text, so both forms have to match.
             return Ok(format!(
-                "json_extract({}.data, '$.{}') IN ({}, '{}')",
+                "json_extract({}._data, '$.{}') IN ({}, '{}')",
                 base,
                 field_name.replace("'", "''"),
                 u.uid,

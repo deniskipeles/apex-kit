@@ -1553,13 +1553,13 @@ impl<'a> V2Compiler<'a> {
         let alias = &source.alias;
         Ok(match op {
             FilterOp::AnyIn => format!(
-                "(json_type({alias}.data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each({alias}.data, '$.{path}') WHERE value IN ({list})))"
+                "(json_type({alias}._data, '$.{path}') = 'array' AND EXISTS (SELECT 1 FROM json_each({alias}._data, '$.{path}') WHERE value IN ({list})))"
             ),
             FilterOp::AllIn => format!(
-                "(json_type({alias}.data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each({alias}.data, '$.{path}') WHERE value IN ({list})) = {count})"
+                "(json_type({alias}._data, '$.{path}') = 'array' AND (SELECT COUNT(DISTINCT value) FROM json_each({alias}._data, '$.{path}') WHERE value IN ({list})) = {count})"
             ),
             _ => format!(
-                "(json_type({alias}.data, '$.{path}') IS NULL OR json_type({alias}.data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each({alias}.data, '$.{path}') WHERE value IN ({list})))"
+                "(json_type({alias}._data, '$.{path}') IS NULL OR json_type({alias}._data, '$.{path}') != 'array' OR NOT EXISTS (SELECT 1 FROM json_each({alias}._data, '$.{path}') WHERE value IN ({list})))"
             ),
         })
     }
