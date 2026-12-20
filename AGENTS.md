@@ -342,6 +342,7 @@ promises the old behaviour in the same commit.
 | `admin-ui/README.md` | dashboard dev loop, checks, `static/dashboard` embedding | frontend scripts or asset wiring change |
 | `docs/usage/*` | REST/GraphQL/realtime/storage/multi-tenancy/AI, per-framework guides | an API contract or documented behaviour changes |
 | `docs/usage/query-engine.md` | the ApexQuery v2 dialect: dispatch rule, sources, filters, aggregates, windows, CTEs, expands, limits, v1 migration | a v2 field, operator, limit or exec-mode rule changes |
+| `docs/scripting-engine/*` | the scripting runtime: lifecycle, every global, Node modules, network guard, limits, migration | anything in `crates/apexkit-core/src/scripting/` changes |
 | `docs/sdk/*` | typed SDK reference (`apex.collection(...)` and friends) | an SDK method, option or operator changes |
 | `crates/apexkit-vector/guide.md` | vector crate internals and caveats | embedding models or the index change |
 | `hosting/README.md` | cloud/single-node hosting, backup/restore | deployment or lifecycle behaviour changes |
@@ -506,6 +507,12 @@ Two traps worth remembering, both caught by the pysuite rather than `cargo test`
 | v1 payload with `system: true` returns 400 `unknown system table` | `filter` marks a payload as v2, and v2's `system` switches the *source* to a system table. The default projection already carries `id`/`created`/`updated`, so v1 callers should drop the flag (documented in the guide's migration section). |
 
 ## 17. Scripting sandbox: Node compatibility and the network guard
+
+The user-facing reference for everything in this section is
+`docs/scripting-engine/` (README, architecture, runtime-api, node-modules,
+network-policy, sandbox-and-limits, migration-guide). Changing behaviour here
+means changing those pages in the same commit — they are the contract tenants
+read.
 
 Scripts run in QuickJS. Compatibility with Node comes from the prelude in
 `engine.rs` plus the virtual modules in `module_loader.rs`. Two rules govern

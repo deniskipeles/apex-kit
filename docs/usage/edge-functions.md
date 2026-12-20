@@ -1,6 +1,8 @@
 # Edge Functions (Server-Side Logic)
 
-Edge Functions allow you to run custom JavaScript logic directly on the ApexKit server. They are powered by the **Boa** engine, a high-performance, sandboxed JS engine written in Rust.
+Edge Functions allow you to run custom JavaScript or TypeScript directly on the ApexKit server. They run on an embedded **QuickJS** engine with a Node.js compatibility layer, one sandboxed runtime per invocation.
+
+For the full reference — execution lifecycle, every global, the importable Node modules, the network guard, and the hard limits — see [`docs/scripting-engine/`](../scripting-engine/README.md).
 
 ## Triggers
 

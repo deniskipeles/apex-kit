@@ -458,7 +458,12 @@ export default p;
 "#;
 
 const CONSOLE_MODULE: &str = r#"
-const call = (method) => (...args) => globalThis.console[method](...args);
+const call = (method) => (...args) => {
+    const target = globalThis.console && globalThis.console[method]
+        ? globalThis.console[method]
+        : globalThis.console.log;
+    return target.apply(globalThis.console, args);
+};
 
 export const log = call("log");
 export const info = call("info");
