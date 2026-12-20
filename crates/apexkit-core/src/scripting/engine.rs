@@ -196,17 +196,49 @@ const JS_PRELUDE: &str = r#"
                 }
             }
 
-            this.json = async () => {
-                if (typeof this.body === 'object' && this.body !== null) return this.body;
-                return JSON.parse(this.body);
+            this.text = async () => {
+                let out;
+                if (typeof this.body === 'string') {
+                    out = this.body;
+                } else if (this.body && (typeof this.body.arrayBuffer === 'function' || typeof this.body.getReader === 'function')) {
+                    out = globalThis.$util.textDecode(await this.arrayBuffer());
+                } else {
+                    out = JSON.stringify(this.body);
+                }
+                // Origins sometimes prefix JSON with a UTF-8 BOM; JSON.parse rejects it.
+                return out.charCodeAt(0) === 0xFEFF ? out.slice(1) : out;
             };
 
-            this.text = async () => {
-                if (typeof this.body === 'string') return this.body;
-                return JSON.stringify(this.body);
+            this.json = async () => {
+                const plain = typeof this.body === 'object' && this.body !== null
+                    && typeof this.body.arrayBuffer !== 'function'
+                    && typeof this.body.getReader !== 'function';
+                if (plain) return this.body;
+                let raw = await this.text();
+                if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+                return JSON.parse(raw);
             };
 
             this.arrayBuffer = async () => {
+                if (this.body && typeof this.body.arrayBuffer === 'function') {
+                    return await this.body.arrayBuffer();
+                }
+                if (this.body && typeof this.body.getReader === 'function') {
+                    const reader = this.body.getReader();
+                    const chunks = [];
+                    let total = 0;
+                    for (;;) {
+                        const step = await reader.read();
+                        if (step.done) break;
+                        const u8 = step.value instanceof Uint8Array ? step.value : new Uint8Array(step.value);
+                        chunks.push(u8);
+                        total += u8.length;
+                    }
+                    const joined = new Uint8Array(total);
+                    let offset = 0;
+                    for (const c of chunks) { joined.set(c, offset); offset += c.length; }
+                    return joined.buffer;
+                }
                 if (this._body_b64 && globalThis.$util && globalThis.$util.base64DecodeBuffer) {
                     try {
                         return globalThis.$util.base64DecodeBuffer(this._body_b64);
@@ -472,6 +504,44 @@ const JS_PRELUDE: &str = r#"
         if (globalThis.__timeouts) globalThis.__timeouts[id] = true;
     };
 
+    globalThis.setInterval = function(callback, ms) {
+        const period = Math.max(0, Number(ms) || 0);
+        const id = "iv-" + globalThis.$util.randomHex(8);
+        if (!globalThis.__intervals) globalThis.__intervals = {};
+        const state = { stopped: false };
+        globalThis.__intervals[id] = state;
+
+        const tick = () => {
+            globalThis.$util.sleep(period).then(() => {
+                if (state.stopped) return;
+                try {
+                    callback();
+                } catch (err) {
+                    if (globalThis.console && globalThis.console.error) globalThis.console.error(err);
+                }
+                tick();
+            });
+        };
+        tick();
+        return id;
+    };
+
+    globalThis.clearInterval = function(id) {
+        const state = globalThis.__intervals && globalThis.__intervals[id];
+        if (!state) return;
+        state.stopped = true;
+        delete globalThis.__intervals[id];
+    };
+
+    globalThis.setImmediate = function(callback) {
+        const args = Array.prototype.slice.call(arguments, 1);
+        return globalThis.setTimeout(() => callback.apply(null, args), 0);
+    };
+
+    globalThis.queueMicrotask = function(callback) {
+        Promise.resolve().then(callback);
+    };
+
     globalThis.WebAssembly = {
         Memory: WebAssemblyMemory,
         Instance: WebAssemblyInstance,
@@ -624,6 +694,61 @@ const JS_PRELUDE: &str = r#"
         }
     };
 
+    /**
+     * Node-compatible `process`, frozen. It exists so npm libraries that sniff
+     * `process.env.NODE_ENV` or call `process.nextTick` keep working, and it
+     * deliberately carries no host environment: secrets stay behind `$env`.
+     */
+    globalThis.process = Object.freeze({
+        env: Object.freeze({
+            NODE_ENV: "production",
+            APEXKIT_RUNTIME: "quickjs"
+        }),
+        version: "v20.0.0",
+        versions: Object.freeze({ node: "20.0.0", quickjs: "1.0.0", apexkit: "0.1.0" }),
+        platform: "linux",
+        arch: "x64",
+        pid: 1,
+        argv: Object.freeze(["apexkit", "script.js"]),
+        cwd: function() { return "/"; },
+        nextTick: function(fn) {
+            const args = Array.prototype.slice.call(arguments, 1);
+            const run = () => fn.apply(null, args);
+            if (typeof globalThis.queueMicrotask === "function") globalThis.queueMicrotask(run);
+            else if (typeof globalThis.setTimeout === "function") globalThis.setTimeout(run, 0);
+            else Promise.resolve().then(run);
+        },
+        hrtime: function(prev) {
+            const ms = Date.now();
+            const sec = Math.floor(ms / 1000);
+            const ns = (ms % 1000) * 1e6;
+            if (!prev) return [sec, ns];
+            let ds = sec - prev[0];
+            let dn = ns - prev[1];
+            if (dn < 0) { ds -= 1; dn += 1e9; }
+            return [ds, dn];
+        },
+        uptime: function() { return 0; },
+        memoryUsage: function() { return { rss: 0, heapTotal: 0, heapUsed: 0, external: 0 }; },
+        exit: function(code) {
+            throw new Error("process.exit(" + (code || 0) + ") is not permitted in ApexKit scripts");
+        },
+        stdout: { isTTY: false, write: function(chunk) {
+            if (globalThis.console && globalThis.console.log) globalThis.console.log(String(chunk).replace(/\n$/, ""));
+            return true;
+        } },
+        stderr: { isTTY: false, write: function(chunk) {
+            if (globalThis.console && globalThis.console.error) globalThis.console.error(String(chunk).replace(/\n$/, ""));
+            return true;
+        } },
+        on: function() { return globalThis.process; },
+        once: function() { return globalThis.process; },
+        off: function() { return globalThis.process; },
+        removeListener: function() { return globalThis.process; },
+        emit: function() { return false; },
+        listeners: function() { return []; }
+    });
+
     globalThis.fetch = async function(url, options = {}) {
         let urlString = typeof url === 'object' && url !== null ? (url.href || url.url || String(url)) : String(url);
 
@@ -644,12 +769,37 @@ const JS_PRELUDE: &str = r#"
             }
         }
 
-        const nativeRes = await $__native_fetch(urlString, {
+        const signal = options.signal;
+        const aborted = (reason) => reason || new Error("The operation was aborted");
+
+        if (signal && signal.aborted) {
+            throw aborted(signal.reason);
+        }
+
+        const nativePromise = $__native_fetch(urlString, {
             method: options.method || 'GET',
             headers: headersObj,
             body: options.body,
+            redirect: options.redirect,
             timeout: options.timeout
         });
+
+        // AbortSignal.timeout() and AbortController both land here. The native
+        // request keeps its own timeout; the promise rejects as soon as the
+        // caller aborts, which is what a script can observe.
+        let nativeRes;
+        if (signal && typeof signal.addEventListener === "function") {
+            nativeRes = await new Promise((resolve, reject) => {
+                const onAbort = () => reject(aborted(signal.reason));
+                signal.addEventListener("abort", onAbort, { once: true });
+                nativePromise.then(
+                    (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+                    (err) => { signal.removeEventListener("abort", onAbort); reject(err); }
+                );
+            });
+        } else {
+            nativeRes = await nativePromise;
+        }
 
         let res = new Response(nativeRes.body, {
             status: nativeRes.status,
@@ -1201,6 +1351,18 @@ fn setup_quickjs<'js>(
     app_ctx: Arc<dyn ScriptContext>,
     base_url: String,
 ) -> Result<(), String> {
+    // LLRT primitives first: exceptions define DOMException, events needs it,
+    // buffer and util build on both. The JS prelude runs after and keeps
+    // ApexKit's own URL/Response/fetch, so this layer only adds capability.
+    llrt_exceptions::init(ctx).map_err(|e| format!("llrt_exceptions init: {e}"))?;
+    llrt_events::init(ctx).map_err(|e| format!("llrt_events init: {e}"))?;
+    llrt_buffer::init(ctx).map_err(|e| format!("llrt_buffer init: {e}"))?;
+    llrt_util::init(ctx).map_err(|e| format!("llrt_util init: {e}"))?;
+    llrt_url::init(ctx).map_err(|e| format!("llrt_url init: {e}"))?;
+    llrt_stream_web::init(ctx).map_err(|e| format!("llrt_stream_web init: {e}"))?;
+    llrt_crypto::init(ctx).map_err(|e| format!("llrt_crypto init: {e}"))?;
+    llrt_abort::init(ctx).map_err(|e| format!("llrt_abort init: {e}"))?;
+
     ctx.eval::<(), _>(JS_PRELUDE)
         .catch(ctx)
         .map_err(|e| format!("Prelude Error: {}", e))?;

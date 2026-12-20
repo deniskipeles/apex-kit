@@ -158,6 +158,74 @@ impl VfsState {
 
 pub struct ApexModuleResolver;
 
+/// Bare specifiers a script may import.
+///
+/// Each one is either an LLRT primitive that holds no host handle, or a shim
+/// backed by an existing ApexKit builtin (`$fs`, `$env`, the console).
+const VIRTUAL_BUILTINS: &[&str] = &[
+    "abort",
+    "buffer",
+    "console",
+    "crypto",
+    "events",
+    "fs",
+    "fs/promises",
+    "path",
+    "process",
+    "stream/web",
+    "url",
+    "util",
+];
+
+/// Node builtins that would hand a script the host. Refused with a clear
+/// message instead of a bare "module not found".
+const BLOCKED_BUILTINS: &[&str] = &[
+    "async_hooks",
+    "child_process",
+    "cluster",
+    "dgram",
+    "diagnostics_channel",
+    "dns",
+    "http",
+    "http2",
+    "https",
+    "inspector",
+    "module",
+    "net",
+    "os",
+    "perf_hooks",
+    "readline",
+    "repl",
+    "stream",
+    "string_decoder",
+    "tls",
+    "trace_events",
+    "tty",
+    "v8",
+    "vm",
+    "wasi",
+    "worker_threads",
+    "zlib",
+];
+
+fn virtual_builtin(builtin: &str) -> QjsResult<String> {
+    if VIRTUAL_BUILTINS.contains(&builtin) {
+        return Ok(format!("apex-builtin:{builtin}"));
+    }
+    if BLOCKED_BUILTINS.contains(&builtin) {
+        return Err(QjsError::new_from_js_message(
+            "Module",
+            "import",
+            format!("node:{builtin} is not available inside the ApexKit sandbox"),
+        ));
+    }
+    Err(QjsError::new_from_js_message(
+        "Module",
+        "import",
+        format!("Unknown builtin module 'node:{builtin}'"),
+    ))
+}
+
 impl Resolver for ApexModuleResolver {
     fn resolve<'js>(
         &mut self,
@@ -168,6 +236,13 @@ impl Resolver for ApexModuleResolver {
     ) -> QjsResult<String> {
         if name.starts_with("http://") || name.starts_with("https://") {
             return Ok(name.to_string());
+        }
+        // `node:fs` and `fs` must behave identically.
+        if let Some(builtin) = name.strip_prefix("node:") {
+            return virtual_builtin(builtin);
+        }
+        if VIRTUAL_BUILTINS.contains(&name) {
+            return Ok(format!("apex-builtin:{name}"));
         }
         if base.starts_with("http://") || base.starts_with("https://") {
             if let Ok(base_url) = url::Url::parse(base) {
@@ -220,6 +295,223 @@ pub struct ApexModuleLoader {
     pub scope: String, // <--- ADD THIS
 }
 
+/// Virtual modules served from JavaScript, all backed by existing builtins.
+const FS_PROMISES_MODULE: &str = r#"
+const b64ToBytes = (b64) => {
+    if (typeof Buffer !== "undefined") return Buffer.from(b64, "base64");
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+};
+
+const fsError = (code, syscall, path) => {
+    const err = new Error(`${code}: ${syscall} '${path}'`);
+    err.code = code;
+    err.path = String(path);
+    err.syscall = syscall;
+    return err;
+};
+
+export async function readFile(path, options) {
+    const name = String(path);
+    const encoding = typeof options === "string" ? options : options && options.encoding;
+    if (!(await $fs.exists(name))) throw fsError("ENOENT", "open", name);
+    if (encoding) return await $fs.read(name);
+    return b64ToBytes(await $fs.readBytes(name));
+}
+
+export async function writeFile(path, data) {
+    const name = String(path);
+    if (typeof data === "string") return void (await $fs.write(name, data));
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+        return void (await $fs.writeBytes(name, data));
+    }
+    return void (await $fs.write(name, String(data)));
+}
+
+export async function appendFile(path, data) {
+    const name = String(path);
+    let previous = "";
+    if (await $fs.exists(name)) previous = await $fs.read(name);
+    const addition = typeof data === "string" ? data : String(data);
+    return void (await $fs.write(name, previous + addition));
+}
+
+export async function readdir(path, options) {
+    const entries = await $fs.list(String(path));
+    if (options && options.withFileTypes) {
+        return entries.map((entry) => ({
+            name: entry.name,
+            isFile: () => !entry.isDir,
+            isDirectory: () => entry.isDir,
+        }));
+    }
+    return entries.map((entry) => entry.name);
+}
+
+export async function mkdir(path) { return void (await $fs.mkdir(String(path))); }
+export async function rm(path) { return void (await $fs.delete(String(path))); }
+export async function rmdir(path) { return void (await $fs.delete(String(path))); }
+export async function unlink(path) { return void (await $fs.delete(String(path))); }
+
+export async function stat(path) {
+    const info = await $fs.stat(String(path));
+    return {
+        size: info.size,
+        isFile: () => !info.isDir,
+        isDirectory: () => info.isDir,
+        mtimeMs: (info.modified || 0) * 1000,
+        birthtimeMs: (info.created || 0) * 1000,
+        mtime: new Date((info.modified || 0) * 1000),
+    };
+}
+
+export async function lstat(path) { return await stat(path); }
+
+export async function access(path) {
+    const name = String(path);
+    if (!(await $fs.exists(name))) throw fsError("ENOENT", "access", name);
+}
+
+export async function copyFile(source, destination) {
+    const bytes = b64ToBytes(await $fs.readBytes(String(source)));
+    return void (await $fs.writeBytes(String(destination), bytes));
+}
+
+export async function rename(from, to) {
+    const bytes = b64ToBytes(await $fs.readBytes(String(from)));
+    await $fs.writeBytes(String(to), bytes);
+    await $fs.delete(String(from));
+}
+
+export async function mkdtemp(prefix) {
+    const dir = String(prefix) + Math.random().toString(36).slice(2, 10);
+    await $fs.mkdir(dir);
+    return dir;
+}
+
+export const constants = Object.freeze({ F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1 });
+
+export default {
+    readFile, writeFile, appendFile, readdir, mkdir, rm, rmdir, unlink,
+    stat, lstat, access, copyFile, rename, mkdtemp, constants
+};
+"#;
+
+const FS_MODULE: &str = r#"
+import * as promises from "node:fs/promises";
+
+export { promises };
+export const constants = promises.constants;
+
+const asyncOnly = (name) => () => {
+    throw new Error(
+        `fs.${name} is not available: ApexKit's sandboxed filesystem is async-only. ` +
+        `Use fs.promises.${name.replace(/Sync$/, "")}() or $fs instead.`
+    );
+};
+
+export const readFileSync = asyncOnly("readFileSync");
+export const writeFileSync = asyncOnly("writeFileSync");
+export const appendFileSync = asyncOnly("appendFileSync");
+export const readdirSync = asyncOnly("readdirSync");
+export const mkdirSync = asyncOnly("mkdirSync");
+export const rmSync = asyncOnly("rmSync");
+export const unlinkSync = asyncOnly("unlinkSync");
+export const statSync = asyncOnly("statSync");
+export const existsSync = asyncOnly("existsSync");
+
+export default {
+    ...promises,
+    promises,
+    constants,
+    readFileSync, writeFileSync, appendFileSync, readdirSync,
+    mkdirSync, rmSync, unlinkSync, statSync, existsSync
+};
+"#;
+
+const PROCESS_MODULE: &str = r#"
+const p = globalThis.process;
+
+export const env = p.env;
+export const version = p.version;
+export const versions = p.versions;
+export const platform = p.platform;
+export const arch = p.arch;
+export const pid = p.pid;
+export const argv = p.argv;
+export const cwd = p.cwd;
+export const nextTick = p.nextTick;
+export const hrtime = p.hrtime;
+export const uptime = p.uptime;
+export const memoryUsage = p.memoryUsage;
+export const exit = p.exit;
+export const stdout = p.stdout;
+export const stderr = p.stderr;
+export const on = p.on;
+export const once = p.once;
+export const off = p.off;
+export const emit = p.emit;
+
+export default p;
+"#;
+
+const CONSOLE_MODULE: &str = r#"
+const call = (method) => (...args) => globalThis.console[method](...args);
+
+export const log = call("log");
+export const info = call("info");
+export const warn = call("warn");
+export const error = call("error");
+export const debug = call("debug");
+export const trace = call("trace");
+export const dir = call("dir");
+export const table = call("table");
+export const assert = call("assert");
+export const group = call("group");
+export const groupEnd = call("groupEnd");
+export const time = call("time");
+export const timeEnd = call("timeEnd");
+
+export default globalThis.console;
+"#;
+
+const ABORT_MODULE: &str = r#"
+export const AbortController = globalThis.AbortController;
+export const AbortSignal = globalThis.AbortSignal;
+
+export default { AbortController, AbortSignal };
+"#;
+
+fn load_virtual_builtin<'js>(
+    ctx: &Ctx<'js>,
+    name: &str,
+    builtin: &str,
+) -> QjsResult<Module<'js, Declared>> {
+    match builtin {
+        "buffer" => Module::declare_def::<llrt_buffer::BufferModule, _>(ctx.clone(), name),
+        "crypto" => Module::declare_def::<llrt_crypto::CryptoModule, _>(ctx.clone(), name),
+        "events" => Module::declare_def::<llrt_events::EventsModule, _>(ctx.clone(), name),
+        "path" => Module::declare_def::<llrt_path::PathModule, _>(ctx.clone(), name),
+        "url" => Module::declare_def::<llrt_url::UrlModule, _>(ctx.clone(), name),
+        "util" => Module::declare_def::<llrt_util::UtilModule, _>(ctx.clone(), name),
+        "stream/web" => {
+            Module::declare_def::<llrt_stream_web::StreamWebModule, _>(ctx.clone(), name)
+        }
+        "fs/promises" => Module::declare(ctx.clone(), name, FS_PROMISES_MODULE),
+        "fs" => Module::declare(ctx.clone(), name, FS_MODULE),
+        "process" => Module::declare(ctx.clone(), name, PROCESS_MODULE),
+        "console" => Module::declare(ctx.clone(), name, CONSOLE_MODULE),
+        "abort" => Module::declare(ctx.clone(), name, ABORT_MODULE),
+        other => Err(QjsError::new_from_js_message(
+            "Module",
+            "import",
+            format!("Unknown builtin module '{other}'"),
+        )),
+    }
+}
+
 impl Loader for ApexModuleLoader {
     fn load<'js>(
         &mut self,
@@ -229,12 +521,19 @@ impl Loader for ApexModuleLoader {
     ) -> QjsResult<Module<'js, Declared>> {
         let name_str = name.to_string();
 
+        if let Some(builtin) = name_str.strip_prefix("apex-builtin:") {
+            return load_virtual_builtin(ctx, name, builtin);
+        }
+
         if name_str.ends_with(".wasm") {
             let js_code = format!("export default \"{}\";", name_str);
             return Module::declare(ctx.clone(), name, js_code);
         }
 
         let raw_code = if name.starts_with("http://") || name.starts_with("https://") {
+            super::builtins::http::guard_remote_url(name, self.scope == "root")
+                .map_err(|e| QjsError::new_from_js_message("Module", "import", e))?;
+
             if let Some(cached) = get_module_cache().read().unwrap().get(name) {
                 cached.clone()
             } else {

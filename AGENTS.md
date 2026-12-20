@@ -23,6 +23,7 @@ Read §1 and §2 before touching anything. Everything else is reference.
 14. [Documentation surface](#14-documentation-surface)
 15. [SQL storage invariants](#15-sql-storage-invariants)
 16. [Query engine v2](#16-query-engine-v2)
+17. [Scripting sandbox](#17-scripting-sandbox-node-compatibility-and-the-network-guard)
 
 ## 1. Hard rules
 
@@ -503,3 +504,75 @@ Two traps worth remembering, both caught by the pysuite rather than `cargo test`
 | `select: ["*"]` returns 400 `invalid identifier in '*'` | The per-collection handler injected `collection` (a v2 marker) into a v1 payload, silently switching compilers. It now injects `from` unless `is_v2_query` is true. |
 | `select` + `groupBy` returns 400 | v2 rejected the combination. It now projects `select` and groups by `groupBy` keys, matching v1. |
 | v1 payload with `system: true` returns 400 `unknown system table` | `filter` marks a payload as v2, and v2's `system` switches the *source* to a system table. The default projection already carries `id`/`created`/`updated`, so v1 callers should drop the flag (documented in the guide's migration section). |
+
+## 17. Scripting sandbox: Node compatibility and the network guard
+
+Scripts run in QuickJS. Compatibility with Node comes from the prelude in
+`engine.rs` plus the virtual modules in `module_loader.rs`. Two rules govern
+every change here.
+
+**1. Nothing reaches the host.** Every virtual module is either an LLRT pure-JS
+port (`buffer`, `crypto`, `events`, `path`, `url`, `util`, `stream/web`, pulled
+from `awslabs/llrt` at tag `v0.9.0-beta`) or a shim written against the existing
+`$fs` builtins (`fs`, `fs/promises`, `process`, `console`, `abort`). `node:` is
+stripped from the specifier, then matched against `VIRTUAL_BUILTINS` or
+`BLOCKED_BUILTINS` (`child_process`, `net`, `http`, `vm`, `worker_threads`, …),
+which fail with "not available inside the ApexKit sandbox". `llrt_fetch` is not
+used: the prelude `fetch` already owns the network path.
+
+**2. `llrt_timers` is deliberately excluded.** Its `init` pushes a
+`RuntimeTimerState` into a process-global `Vec` and never removes it, so a
+server that creates a context per script leaks one entry per run. `setTimeout`,
+`setInterval`, `setImmediate` and `queueMicrotask` live in the prelude instead,
+built on `$util.sleep`. Do not re-add the crate without an upstream per-context
+registry.
+
+`llrt_*` crates are git dependencies, so `Cargo.lock` cannot be regenerated
+here (no `cargo`). CI resolves the lock on the first run; if a lock diff shows up
+in the logs, it is expected, not a failure.
+
+### Network policy (`builtins/http.rs`)
+
+`NetAccess` has three levels: `PublicOnly` (default), `LoopbackOnly` (a scoped
+script calling its own `get_port()`), `All` (root, or an allowlist match).
+Enforcement is deliberately redundant, because each layer alone is bypassable:
+
+| Layer | Catches |
+| :--- | :--- |
+| `classify_url` pre-flight | literal IPs, bad schemes (`file://`) |
+| `SsrfSafeResolver` (DNS) | names resolving into reserved space, rebinding |
+| redirect `Policy::custom` | a public host 302-ing into metadata or loopback |
+
+Reserved = loopback, RFC1918, link-local/metadata, CGNAT, ULA, multicast,
+documentation and benchmarking ranges, plus `localhost`/`.local`/`.lan`/
+`.internal` names. Clients are pooled in `HTTP_CLIENTS` under
+`(access, redirect mode)` and the resolver carries the access level, so never
+hand a pooled client to another scope. Loopback is permitted only for a name
+that *is* loopback (`is_loopback_name`), which is what stops a redirect to
+`rebind.example.com` resolving to `127.0.0.1`.
+
+`APEXKIT_NET_DENY` always refuses; a non-empty `APEXKIT_NET_ALLOW` turns the
+policy into a whitelist. Both are host suffixes and both apply to root scripts.
+
+Remote `import "http(s)://…"` gets the literal-host check only
+(`guard_remote_url`): `ureq` resolves and follows redirects itself, so that path
+has no DNS or per-hop guard. Known gap, documented in
+`docs/usage/edge-functions.md`.
+
+Unit tests live in `http.rs::net_policy_tests`; end-to-end coverage (virtual
+modules, blocked modules, blocked schemes, BOM handling) is in
+`apexkit_tools/test/pysuite/test_scripting_sandbox.py`.
+
+### CI notes
+
+`.github/workflows/openhands-dev.yml` is the only place Rust gets compiled.
+The order is fmt -> check -> tests, and `cargo fmt --check` runs first, so a
+formatting diff hides every compile error: apply the printed diff and push
+before reading anything else. A cold run takes about 21 min for the Rust job
+and 18 min for the pysuite job; the cache stores registry and git sources only,
+not build artifacts.
+
+`cargo check` needs `rsa = "=0.10.0-rc.18"` and `pkcs1 = "=0.8.0-rc.4"` pinned
+in `crates/apexkit-core/Cargo.toml`. Newer releases make
+`pkcs1::RsaPublicKey` generic over the uint type and `llrt_crypto` stops
+compiling with "type annotations needed".
