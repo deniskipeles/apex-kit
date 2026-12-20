@@ -629,8 +629,18 @@ the runner has MSVC, and mingw was only ever a workaround for cross-compiling fr
   with all 12 archives plus `checksums.txt`. That public repo is the download URL in the
   README. `HF_TOKEN` is **not** configured, so the Hugging Face dataset is stale; do not
   point README links at it.
+- **Toolchains the matrix needs:**
+  - musl targets build with `cargo zigbuild` (zig 0.13.0). `tokenizers` pulls `esaxx-rs`,
+    which is C++ and needs `musl-g++`; Debian has no musl C++ toolchain, and mixing glibc
+    libstdc++ into a static musl binary does not link. Zig supplies the whole musl toolchain.
+  - macOS needs `nasm` (`rav1e` panics without it on x86_64); Linux installs it too.
+  - Windows needs `CMAKE_TOOLCHAIN_FILE` pointing at a file that pins
+    `ABSL_MSVC_STATIC_RUNTIME`, `protobuf_MSVC_STATIC_RUNTIME` and
+    `CMAKE_MSVC_RUNTIME_LIBRARY`. `protobuf-src` compiles protoc from source, and without
+    the pin abseil links with `MDd` while protobuf/upb use `MTd` (LNK2038). The step also
+    wipes `target/<profile>/build/protobuf-src` so cmake reconfigure picks the file up.
 - **Cost:** a cold matrix run is roughly an hour of wall clock (12 parallel jobs, vendored
-  OpenSSL plus protobuf C++ dominate). Never iterate on a release run to debug Rust; use
+  OpenSSL dominates). Never iterate on a release run to debug Rust; use
   `OpenHands Rust Check` for that.
 - **OpenGraph fonts:** the renderer loads only the two Roboto faces it downloads itself and
   no longer scans host fonts, so images are identical on every OS. If the download fails it
