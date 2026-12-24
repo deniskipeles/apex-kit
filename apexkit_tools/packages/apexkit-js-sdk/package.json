@@ -19,13 +19,14 @@
   "scripts": {
     "build": "tsup src/index.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/index.ts --format cjs,esm --watch --dts",
-    "lint": "tsc"
+    "lint": "tsc --noEmit"
   },
   "author": "deniskipeles",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deniskipeles/apexkit-js-sdk.git"
+    "url": "git+https://github.com/deniskipeles/apex-kit.git",
+    "directory": "apexkit_tools/packages/apexkit-js-sdk"
   },
   "devDependencies": {
     "tsup": "^8.5.1",

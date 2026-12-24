@@ -433,7 +433,7 @@ export class ApexKit<
     try {
       const response = await fetch(url.toString(), config);
 
-      if (response.status === 204) {
+      if (response.status === 204 || response.headers.get('content-length') === '0') {
         return null as T;
       }
 
@@ -553,6 +553,12 @@ export class ApexKit<
         if (redirectTo) url.searchParams.append('redirect_to', redirectTo);
         window.location.href = url.toString();
       },
+
+      verifyEmail: (token: string) =>
+        this._request<string>('/auth/verify', { method: 'GET', params: { token } }),
+
+      resendVerification: (email: string) =>
+        this._request<null>('/auth/verify/resend', { method: 'POST', body: { email } }),
 
       requestPasswordReset: (email: string) =>
         this._request<{ success: boolean; message: string }>('/auth/request-password-reset', {
@@ -687,8 +693,8 @@ export class ApexKit<
           method: 'POST',
           body: { email, template_type: templateType },
         }),
-      reIndex: (collectionId?: string | number) =>
-        this._request(`/admin/collections/${collectionId || ''}/reindex`, {
+      reIndex: (collectionId: string | number) =>
+        this._request(`/admin/collections/${collectionId}/reindex`, {
           method: 'POST',
           body: {},
         }),
@@ -1025,7 +1031,7 @@ export class ApexKit<
       searchRecordsWithSQLQueryEngine: (query: any) =>
         this._request<Rec[]>(`/collections/${collectionId}/query`, {
           method: 'POST',
-          body: { query },
+          body: query,
         }),
       searchRecordsWithOSE: (query: string, options: QueryOptions = {}) =>
         this._request<ListResult<Rec>>(`/collections/${collectionId}/search`, {
@@ -1459,13 +1465,8 @@ function hashSubscription(filter: SubscriptionFilter): string {
     if (Array.isArray(obj)) return '[' + obj.map(deterministicStringify).join(',') + ']';
     
     const keys = Object.keys(obj).sort();
-    let res = '{';
-    for (let i = 0; i < keys.length; i++) {
-      res += JSON.stringify(keys[i]) + ':' + deterministicStringify(obj[keys[i]]);
-      if (i < keys.length - 1) res += ',';
-    }
-    res += '}';
-    return res;
+    const pairs = keys.map((key) => JSON.stringify(key) + ':' + deterministicStringify(obj[key]));
+    return '{' + pairs.join(',') + '}';
   };
 
   const str = deterministicStringify(filter);
@@ -1566,6 +1567,7 @@ export class ApexKitRealtimeWSClient {
   private token: string | null;
   private socket: WebSocket | null = null;
   private reconnectInterval: number = 3000;
+  private shouldReconnect: boolean = true;
   private listeners: Array<(msg: any) => void> = [];
   public isConnected: boolean = false;
   
@@ -1583,6 +1585,7 @@ export class ApexKitRealtimeWSClient {
   }
 
   connect() {
+    this.shouldReconnect = true;
     this.socket = new WebSocket(this.url);
 
     this.socket.onopen = () => {
@@ -1626,12 +1629,14 @@ export class ApexKitRealtimeWSClient {
       this.isConnected = false;
       this.pendingRequests.forEach((req) => req.reject(new Error('Socket closed')));
       this.pendingRequests.clear();
+      if (!this.shouldReconnect) return;
       console.log('[ApexKit] Disconnected. Retrying...');
       setTimeout(() => this.connect(), this.reconnectInterval);
     };
   }
 
   disconnect() {
+    this.shouldReconnect = false;
     if (this.socket) {
       this.socket.close();
       this.socket = null;
@@ -1861,7 +1866,9 @@ export class ApexKitRealtimeSSEClient {
     // Forward the Token securely for stream authentication
     if (this.token) params.append('token', this.token);
 
-    this.source = new EventSource(`${this.baseUrl}/sse?${params.toString()}`, {
+    const sseBase = this.baseUrl.endsWith('/api/v1') ? this.baseUrl : `${this.baseUrl}/api/v1`;
+
+    this.source = new EventSource(`${sseBase}/sse?${params.toString()}`, {
       withCredentials: true,
     });
 
