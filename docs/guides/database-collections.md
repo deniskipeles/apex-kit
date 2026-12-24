@@ -100,6 +100,6 @@ const stats = await apex.collection('sales').searchRecordsWithSQLQueryEngine({
 ## Vector Search
 If a field is marked as `Vector`, you can perform semantic search.
 ```javascript
-const similar = await apex.collection('articles').searchTextVector("AI in healthcare", 5);
+const similar = await apex.collection('articles').searchVectorWithText('AI in healthcare', { per_page: 5 });
 ```
 This uses the embedded AI engine to find records based on meaning rather than keyword matching.

@@ -16,7 +16,7 @@ docker run -p 5000:5000 \
 
 ### Pre-compiled Binaries
 
-Download the binary for your platform from the [GitHub Releases](https://github.com/deniskipeles/apexkit/releases) page.
+Download the binary for your platform from the [GitHub Releases](https://github.com/deniskipeles/apex-kit/releases) page.
 
 ```bash
 # macOS/Linux

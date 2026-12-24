@@ -55,9 +55,10 @@ Run this checklist every time. Steps 1 and 2 are the ones agents skip and regret
 | --- | --- | --- | --- |
 | 1 | Any `.rs` file | Format via §4 **before** committing. Formatting is part of committing, not part of fixing a red build. | Pipeline stage 1 (`cargo fmt --check`) |
 | 2 | Anything in `admin-ui/` | `npm run lint`, `npx tsc --noEmit`, `npm run build` (§6) | Nothing in CI — you are the gate |
-| 3 | Tests | Read §8 first; any failure is yours, the stage is a hard gate | Pipeline stage 3 |
-| 4 | `apexkit_tools/test/pysuite/` | Expect them to run in stage 5 only | `pysuite` job |
-| 5 | Only docs/YAML | Nothing to run | — |
+| 3 | `apexkit_tools/packages/**` (JS SDK, CLI) | `npm run lint` then `npm run build` in the package directory | Nothing in CI — you are the gate |
+| 4 | Tests | Read §8 first; any failure is yours, the stage is a hard gate | Pipeline stage 3 |
+| 5 | `apexkit_tools/test/pysuite/` | Expect them to run in stage 5 only | `pysuite` job |
+| 6 | Only docs/YAML | Nothing to run | — |
 
 Then commit, push to an `openhands/**` or `dev/**` branch, and watch (§5). A change is not
 verified until the run is green.
@@ -367,7 +368,8 @@ promises the old behaviour in the same commit.
 | `docs/examples/*` | complete app walkthroughs | a documented app pattern stops working |
 | `docs/reference/*` | CLI surface, `_docs` search, BaaS comparisons | a subcommand, flag, the docs pipeline or a comparison claim changes |
 | `docs/scripting-engine/*` | the scripting runtime: lifecycle, every global, Node modules, network guard, limits, migration | anything in `crates/apexkit-core/src/scripting/` changes |
-| `docs/sdk/*` | typed SDK reference (`apex.collection(...)` and friends) | an SDK method, option or operator changes |
+| `docs/sdk/*` | typed SDK reference: one page per namespace (`auth`, `collections`, `files`, `scripts`, `ai`, `realtime`, `admin-system`) plus `types.md`, indexed with a method table in `docs/sdk/README.md` | an SDK method, option or operator changes |
+| `apexkit_tools/packages/apexkit-js-sdk/README.md` | the npm landing page; every sample in it must run | a documented SDK call is renamed or removed |
 | `crates/apexkit-vector/guide.md` | vector crate internals and caveats | embedding models or the index change |
 | `hosting/README.md` | cloud/single-node hosting, backup/restore | deployment or lifecycle behaviour changes |
 | `AGENTS.md` (this file) | the CI loop, bug-class baseline, hard rules | the pipeline or the test baseline changes |
@@ -387,7 +389,11 @@ Rules for doc edits:
 4. **No changelog prose in docs.** State current behaviour; the git history holds the rest.
 5. **`docs/v0_1_0/` is frozen.** If a v0.1 claim is wrong, add a note in the current page
    instead of editing the snapshot.
-6. **Docs-only commits need no CI run.** Rust and the Python suite cannot be affected by
+6. **SDK docs are exhaustive.** Every public method in
+   `apexkit_tools/packages/apexkit-js-sdk/src/index.ts` appears in the page that owns its
+   namespace, and the method index in `docs/sdk/README.md` lists it. Adding or renaming a
+   method without the matching doc edit breaks that contract.
+7. **Docs-only commits need no CI run.** Rust and the Python suite cannot be affected by
    markdown, and `paths-ignore` now enforces that: a markdown-only push produces no run at
    all, so an empty `gh run list` after such a push is the expected result, not a failure.
 
@@ -635,12 +641,14 @@ the runner has MSVC, and mingw was only ever a workaround for cross-compiling fr
 - **Verifying before a tag:** `workflow_dispatch` runs the whole matrix but skips `publish`,
   which is gated on `refs/tags/v*`. Dispatch on `main`, fix failures, and only then tag: the
   tag run then restores the rust-cache that the dispatch run saved and finishes far faster.
-- **Publishing:** the `publish` job needs `secrets.PUBLIC_REPO_PAT` (verified: account
-  `deniskipeles`, admin on `deniskipeles/apexkit`). It force-syncs `README.md`, `docs/`,
-  `hosting/`, `Dockerfile` and the logo to the public repo, then creates the release there
-  with all 12 archives plus `checksums.txt`. That public repo is the download URL in the
-  README. `HF_TOKEN` is **not** configured, so the Hugging Face dataset is stale; do not
-  point README links at it.
+- **Publishing:** the `publish` job creates the release in **this** repository
+  (`deniskipeles/apex-kit`, public) with all 12 archives plus `checksums.txt`, using the
+  default `GITHUB_TOKEN` and job-level `permissions: contents: write`. No PAT, and nothing is
+  mirrored into another repo any more — the old `deniskipeles/apexkit` sync is gone, so
+  `README.md`, the Dockerfiles and `hosting/**` are the single source of truth and must point
+  their download URLs at `github.com/deniskipeles/apex-kit/releases/...`. Tags containing a
+  `-` (e.g. `v0.1.0-beta.4`) publish as prereleases. `HF_TOKEN` is **not** configured, so the
+  Hugging Face dataset is stale; do not point README links at it.
 - **Toolchains the matrix needs:**
   - musl targets build with `cargo zigbuild` (zig 0.13.0). `tokenizers` pulls `esaxx-rs`,
     which is C++ and needs `musl-g++`; Debian has no musl C++ toolchain, and mixing glibc

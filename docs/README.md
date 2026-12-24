@@ -115,13 +115,15 @@ the repository and the running API agree.
 
 | Page | What it covers |
 | :--- | :--- |
-| [README.md](sdk/README.md) | install, initialise, the shape of the client |
-| [collections.md](sdk/collections.md) | collection and record methods |
-| [auth.md](sdk/auth.md) | sign-up, sign-in, session handling |
-| [realtime.md](sdk/realtime.md) | subscribe and unsubscribe helpers |
-| [ai-scripts.md](sdk/ai-scripts.md) | AI action and script helpers |
-| [admin-system.md](sdk/admin-system.md) | admin, system and file helpers |
-| [types.md](sdk/types.md) | exported TypeScript types |
+| [README.md](sdk/README.md) | install, initialise, the shape of the client, errors, conventions |
+| [auth.md](sdk/auth.md) | sign-up, sign-in, verification, session handling |
+| [collections.md](sdk/collections.md) | records, pagination, full-text, vector search, relations, query engine |
+| [files.md](sdk/files.md) | uploads, resumable uploads, file URLs, OpenGraph, orphans |
+| [scripts.md](sdk/scripts.md) | server-side scripts, the webhook bridge, templates |
+| [ai.md](sdk/ai.md) | AI actions, streaming, Architect sessions, plugins |
+| [realtime.md](sdk/realtime.md) | WebSocket and SSE clients |
+| [admin-system.md](sdk/admin-system.md) | admin, system, storage, backups, tenants, sandboxes, logs |
+| [types.md](sdk/types.md) | every exported TypeScript type |
 | [apexkit-browser-library.md](sdk/apexkit-browser-library.md) | the dependency-free `apex.js` browser client |
 
 ## Conventions

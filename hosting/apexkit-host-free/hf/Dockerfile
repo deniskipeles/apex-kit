@@ -22,7 +22,7 @@ WORKDIR /app
 
 # 3. Download & Extract ApexKit Binary
 RUN echo "Downloading latest public release archive..." && \
-    LATEST_URL=$(curl -s https://api.github.com/repos/deniskipeles/apexkit/releases/latest | \
+    LATEST_URL=$(curl -s https://api.github.com/repos/deniskipeles/apex-kit/releases/latest | \
     jq -r '.assets[] | select(.name | contains("linux-gnu.tar.gz")) | .browser_download_url') && \
     echo "URL: $LATEST_URL" && \
     curl -L -o apexkit.tar.gz "$LATEST_URL" && \

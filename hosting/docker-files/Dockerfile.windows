@@ -7,7 +7,7 @@ WORKDIR C:\\app
 SHELL ["powershell", "-Command", "$ErrorActionPreference = 'Stop';"]
 
 # Download your Windows release binary
-RUN Invoke-WebRequest -Uri "https://github.com/deniskipeles/apexkit/releases/latest/download/apexkit-x86_64-pc-windows-msvc.zip" -OutFile "apexkit.zip"; \
+RUN Invoke-WebRequest -Uri "https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-pc-windows-msvc.zip" -OutFile "apexkit.zip"; \
     Expand-Archive -Path "apexkit.zip" -DestinationPath "C:\\app"; \
     Remove-Item "apexkit.zip"
 

@@ -33,7 +33,7 @@ RUN pip install --no-cache-dir flask boto3
 
 # 4. Download latest ApexKit release from GitHub (using the native glibc binary)
 RUN echo "Downloading latest public release archive..." && \
-    LATEST_URL=$(curl -s https://api.github.com/repos/deniskipeles/apexkit/releases/latest | \
+    LATEST_URL=$(curl -s https://api.github.com/repos/deniskipeles/apex-kit/releases/latest | \
     jq -r '.assets[] | select(.name | contains("linux-gnu.tar.gz")) | .browser_download_url') && \
     curl -L -o apexkit.tar.gz "$LATEST_URL" && \
     tar -xzf apexkit.tar.gz && \
