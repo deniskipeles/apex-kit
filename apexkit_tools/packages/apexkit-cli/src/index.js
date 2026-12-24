@@ -136,12 +136,12 @@ const TRIGGER_DEFINITIONS = [
   { id: "after_sandbox_request", name: "after_sandbox_request", desc: "Processes sandbox response metrics." },
   { id: "before_ai_run", name: "before_ai_run", desc: "Intercepts AI Prompt Actions to inject RAG search vectors." },
   { id: "after_ai_run", name: "after_ai_run", desc: "Runs after AI Prompt execution." },
-  { id: "on_vectorization_start", name: "on_vectorization_start", desc: "Fires when revectorization job begins." },
-  { id: "cron", name: "cron (Scheduled Job)", desc: "Executed periodically according to Cron expression settings." },
-  { id: "graphql", name: "graphql (Custom Resolver)", desc: "Dynamic Query/Mutation field resolver for GraphQL schema." },
   { id: "before_realtime_connection_established", name: "before_realtime_connection_established", desc: "Runs before an incoming SSE or WebSocket connection is accepted. Can block connections." },
   { id: "before_realtime_data_pushed", name: "before_realtime_data_pushed", desc: "Intercepts and mutates real-time event payloads right before sending to a client." },
   { id: "after_realtime_connection_desconnected", name: "after_realtime_connection_desconnected", desc: "Runs after an SSE or WebSocket client disconnects or connection is dropped." },
+  { id: "on_vectorization_start", name: "on_vectorization_start", desc: "Fires when revectorization job begins." },
+  { id: "cron", name: "cron (Scheduled Job)", desc: "Executed periodically according to Cron expression settings." },
+  { id: "graphql", name: "graphql (Custom Resolver)", desc: "Dynamic Query/Mutation field resolver for GraphQL schema." }
 ];
 
 // --- 4. AUTOMATED REMOTE TYPE RESOLUTION & SCANNER ---
@@ -521,6 +521,17 @@ export interface RecordHookEvent<T extends keyof Collections = any> {
   auth: AuthContext | null;
 }
 
+export interface RealtimeConnectionEvent {
+  trigger: "before_realtime_connection_established" | "after_realtime_connection_desconnected";
+  data: {
+    ip: string;
+    protocol: "sse" | "websocket";
+    headers: Record<string, string>;
+  };
+  auth: AuthContext | null;
+  timestamp?: string;
+}
+
 export interface VoidHookEvent {
   trigger: TriggerType;
   data: any;
@@ -681,7 +692,10 @@ declare global {
     send(to: string, subject: string, body: string): Promise<boolean>;
   };
 
-  /** Real-time WebSocket & SSE Event Dispatcher */
+  /**
+   * Real-time WebSocket & SSE Event Dispatcher.
+   * NOTE: Calling \`$realtime.send()\` inside \`before_realtime_data_pushed\` is blocked to prevent infinite loops.
+   */
   const $realtime: {
     send(channel: string, event: string, data: any): Promise<boolean>;
   };
@@ -863,7 +877,7 @@ export {};
   console.log("  📄 Generated jsconfig.json with Auto-Mapped Remote Types & JSX Support");
 }
 
-// --- 5. INITIAL CODE GENERATOR ---
+// --- 6. INITIAL CODE GENERATOR ---
 function getBoilerplateCode(fileType, cleanName, ext, triggerType, targetCollection) {
   const metadataPath =
     fileType === "template"
@@ -977,7 +991,7 @@ export default async function (req) {
  * Hook: ${triggerType}
  * Collection: ${targetCollection || "All Collections"}
  * 
- * @param {import("../apexkit").RecordHookEvent} event
+ * @param {import("${typeImportPath}").RecordHookEvent} event
  * @returns {Promise<any>} Return modified record object or throw an Error to block operation
  */
 export default async function (event) {
@@ -992,7 +1006,7 @@ export default async function (event) {
  * Hook: ${triggerType}
  * Collection: ${targetCollection || "All Collections"}
  * 
- * @param {import("../apexkit").RecordHookEvent} event
+ * @param {import("${typeImportPath}").RecordHookEvent} event
  */
 export default async function (event) {
   const { id, data } = event.record;
@@ -1009,7 +1023,7 @@ export default async function (event) {
  * Hook: before_realtime_connection_established
  * Intercepts incoming Realtime connections before upgrading/accepting.
  *
- * @param {{ trigger: string, data: { ip: string, protocol: 'sse' | 'websocket', headers: Record<string, string> }, auth: import("${typeImportPath}").AuthContext | null }} event
+ * @param {import("${typeImportPath}").RealtimeConnectionEvent} event
  */
 export default async function (event) {
   const { ip, protocol, headers } = event.data;
@@ -1036,8 +1050,8 @@ export default async function (event) {
 
   // Example: Redact sensitive information before the client receives it
   // (NOTE: $realtime.send is blocked inside this hook to avoid infinite loops)
-  // if (eventPayload.data && eventPayload.data.internal_secret) {
-  //   delete eventPayload.data.internal_secret;
+  // if (eventPayload.payload?.data && eventPayload.payload.data.internal_secret) {
+  //   delete eventPayload.payload.data.internal_secret;
   // }
 
   return eventPayload;
@@ -1049,12 +1063,17 @@ export default async function (event) {
  * Hook: after_realtime_connection_desconnected
  * Fires asynchronously when a client stream/socket disconnects or drops.
  *
- * @param {{ trigger: string, data: { ip: string, protocol: 'sse' | 'websocket', headers: Record<string, string> }, auth: import("${typeImportPath}").AuthContext | null }} event
+ * @param {import("${typeImportPath}").RealtimeConnectionEvent} event
  */
 export default async function (event) {
   const { ip, protocol } = event.data;
 
   console.log(\`Client disconnected (\${protocol}) from \${ip}\`);
+
+  // Optional: Broadcast departure to a presence channel
+  // if (event.auth) {
+  //   await $realtime.send("presence", "user_left", { ip, user_id: event.auth.id });
+  // }
 
   return true;
 }
@@ -1073,7 +1092,7 @@ export default async function (event) {
   }
 }
 
-// --- 6. INTERACTIVE FILE WIZARD ---
+// --- 7. INTERACTIVE FILE WIZARD ---
 async function runInitFile() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
@@ -1120,7 +1139,10 @@ async function runInitFile() {
       console.log(`  ${String(i + 1).padStart(2, " ")}) ${t.name}`);
     });
 
-    const trigChoice = parseInt((await rl.question("\nChoice (1-45) [1]: ")).trim() || "1", 10);
+    const trigChoice = parseInt(
+      (await rl.question(`\nChoice (1-${TRIGGER_DEFINITIONS.length}) [1]: `)).trim() || "1",
+      10
+    );
     const selectedTrig = TRIGGER_DEFINITIONS[trigChoice - 1] || TRIGGER_DEFINITIONS[0];
     triggerType = selectedTrig.id;
 
@@ -1148,7 +1170,7 @@ async function runInitFile() {
   process.exit(0);
 }
 
-// --- 7. WORKSPACE INIT WIZARD ---
+// --- 8. WORKSPACE INIT WIZARD ---
 async function runInit() {
   console.log("🚀 Welcome to ApexKit Local Workspace Setup!\n");
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -1183,7 +1205,7 @@ async function runInit() {
   process.exit(0);
 }
 
-// --- 8. COMPREHENSIVE PULL ---
+// --- 9. COMPREHENSIVE PULL ---
 async function runPull() {
   console.log(`📥 Pulling all collections, scripts, templates, and AI actions from ApexKit (${SCOPE_KEY})...\n`);
 
@@ -1315,7 +1337,7 @@ async function runPull() {
   process.exit(0);
 }
 
-// --- 9. METADATA AUTO-INFERENCE HELPER ---
+// --- 10. METADATA AUTO-INFERENCE HELPER ---
 function inferFileMetadata(filePath, content) {
   const ext = path.extname(filePath).replace(/^\./, "");
   const baseName = path.basename(filePath, `.${ext}`);
@@ -1477,7 +1499,7 @@ async function pruneRemoteOrphans(localScripts, localTemplates, localAiActions) 
   }
 }
 
-// --- 10. UNIFIED SYNC PUSH/COMMIT (With Scope & Category Filtering) ---
+// --- 11. UNIFIED SYNC PUSH/COMMIT (With Scope & Category Filtering) ---
 async function runManualPushOrCommit(commitToDb) {
   const selectedCategories = [];
   if (syncScripts) selectedCategories.push("Scripts (--scripts)");
@@ -1621,7 +1643,7 @@ async function runManualPushOrCommit(commitToDb) {
   });
 }
 
-// --- 11. WATCHER & LIVE SYNC CLIENT ---
+// --- 12. WATCHER & LIVE SYNC CLIENT ---
 let ws;
 let isReconnecting = false;
 let reconnectTimer = null;
@@ -1765,7 +1787,7 @@ function startWatcher() {
   });
 }
 
-// --- 12. CLI ROUTER ---
+// --- 13. CLI ROUTER ---
 if (IS_INIT) {
   runInit();
 } else if (IS_INIT_FILE) {

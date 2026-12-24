@@ -1439,7 +1439,9 @@ export class ApexKit<
 // ===========================
 
 export interface SubscriptionFilter {
-  collectionId?: number;
+  /** Optional manual topic name for multiplexing. If omitted, a deterministic hash of the filter is used. */
+  topic?: string;
+  collectionId?: number | string;
   recordId?: number;
   eventType?: string;
   dataFilter?: Record<string, any>;
@@ -1448,12 +1450,45 @@ export interface SubscriptionFilter {
 }
 
 /**
+ * Helper to generate a consistent, deterministic hash for a dictionary/object.
+ * Guarantees that identical filters produce the same topic key regardless of key order.
+ */
+function hashSubscription(filter: SubscriptionFilter): string {
+  const deterministicStringify = (obj: any): string => {
+    if (obj === null || typeof obj !== 'object') return JSON.stringify(obj);
+    if (Array.isArray(obj)) return '[' + obj.map(deterministicStringify).join(',') + ']';
+    
+    const keys = Object.keys(obj).sort();
+    let res = '{';
+    for (let i = 0; i < keys.length; i++) {
+      res += JSON.stringify(keys[i]) + ':' + deterministicStringify(obj[keys[i]]);
+      if (i < keys.length - 1) res += ',';
+    }
+    res += '}';
+    return res;
+  };
+
+  const str = deterministicStringify(filter);
+  
+  // Fast string hashing algorithm (cyrb53)
+  let h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length;
+  for (let i = 0, ch; i < str.length; i++) {
+      ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1>>>16), 2246822507) ^ Math.imul(h2 ^ (h2>>>13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2>>>16), 2246822507) ^ Math.imul(h1 ^ (h1>>>13), 3266489909);
+  return 'sub_' + (4294967296 * (2097151 & h2) + (h1>>>0)).toString(16);
+}
+
+/**
  * ============================================
- * ApexKit Realtime — Usage Guide
+ * ApexKit Realtime (WebSocket) — Usage Guide
  * ============================================
  *
  * This client supports Database Change Events, Custom Ephemeral Events,
- * and high-performance Instant Search over WebSockets.
+ * and high-performance Instant Search over WebSockets with multiplexing.
  *
  * --------------------------------------------
  * 1. Start the connection
@@ -1466,13 +1501,21 @@ export interface SubscriptionFilter {
  * --------------------------------------------
  * 2. Subscribe to Data Changes (DB)
  * --------------------------------------------
+ * Allows multiplexing. You can call subscribe multiple times.
  *
  * @example
- * realtime.subscribe({
- *   collectionId: 5,
- *   eventType: "Update",
- *   dataFilter: { priority: "high" }
+ * const unsubscribePosts = realtime.subscribe({
+ *   collectionId: "posts",
+ *   eventType: "Insert"
  * });
+ *
+ * const unsubscribeOrders = realtime.subscribe({
+ *   collectionId: "orders",
+ *   dataFilter: { status: "pending" }
+ * });
+ *
+ * // Later, to cleanly drop a specific subscription:
+ * unsubscribePosts();
  *
  * --------------------------------------------
  * 3. Subscribe to Custom Channels (Chat/Signals)
@@ -1496,7 +1539,7 @@ export interface SubscriptionFilter {
  * --------------------------------------------
  *
  * @example
- * const results = await realtime.search(1, "search query", 5);
+ * const results = await realtime.search("posts", "search query", 5);
  * console.log(results); // [{ id: 1, score: 2.5, snippet: {...} }]
  *
  * --------------------------------------------
@@ -1506,12 +1549,12 @@ export interface SubscriptionFilter {
  * @example
  * realtime.onEvent((msg) => {
  *   // Handle DB Event
- *   if (msg.event === "Insert") {
+ *   if (msg.type === "Insert") {
  *      console.log("Record Created:", msg.payload.data);
  *   }
  *
  *   // Handle Custom Event
- *   if (msg.event === "Custom") {
+ *   if (msg.type === "Custom") {
  *      const { event, data } = msg.payload;
  *      if (event === "UserTyping") console.log(`${data.user} is typing...`);
  *   }
@@ -1525,7 +1568,10 @@ export class ApexKitRealtimeWSClient {
   private reconnectInterval: number = 3000;
   private listeners: Array<(msg: any) => void> = [];
   public isConnected: boolean = false;
-  private currentFilter: SubscriptionFilter | null = null;
+  
+  // Track active multiplexed subscriptions via their deterministic hash
+  private activeSubscriptions = new Map<string, SubscriptionFilter>();
+  
   private pendingRequests = new Map<
     string,
     { resolve: (val: any) => void; reject: (err: Error) => void; timeout: any }
@@ -1543,7 +1589,7 @@ export class ApexKitRealtimeWSClient {
       console.log('[ApexKit] Realtime Connected');
       this.isConnected = true;
 
-      // [ADDED] Automatically Authenticate WS Streams immediately upon opening
+      // Automatically Authenticate WS Streams immediately upon opening
       if (this.token && this.socket) {
         this.socket.send(
           JSON.stringify({
@@ -1553,9 +1599,10 @@ export class ApexKitRealtimeWSClient {
         );
       }
 
-      if (this.currentFilter) {
-        this.subscribe(this.currentFilter);
-      }
+      // Re-hydrate all active multiplexed subscriptions automatically
+      this.activeSubscriptions.forEach((filter, topic) => {
+        this._sendSubscribe(topic, filter);
+      });
     };
 
     this.socket.onmessage = (event) => {
@@ -1565,7 +1612,7 @@ export class ApexKitRealtimeWSClient {
           this._handleRequestResponse(msg);
           return;
         }
-        // [ADDED] Ignore internal Auth Acks
+        // Ignore internal Auth Acks
         if (msg.type === 'AuthSuccess' || msg.type === 'Error') return;
 
         this.notify(msg);
@@ -1592,13 +1639,52 @@ export class ApexKitRealtimeWSClient {
     }
   }
 
-  subscribe(filter: SubscriptionFilter) {
-    this.currentFilter = filter;
+  /**
+   * Add a subscription filter to the active WebSocket multiplexer.
+   * Returns a convenient unsubscribe closure to easily remove this exact subscription later.
+   *
+   * @param {SubscriptionFilter} filter - The filter criteria
+   * @returns {Function} Unsubscribe callback
+   */
+  subscribe(filter: SubscriptionFilter): () => void {
+    const topic = filter.topic || hashSubscription(filter);
+    this.activeSubscriptions.set(topic, filter);
+    
+    if (this.isConnected) {
+      this._sendSubscribe(topic, filter);
+    }
+
+    // Return an easy unsubscribe callback for React useEffect cleanups
+    return () => this.unsubscribe(filter);
+  }
+
+  /**
+   * Remove a specific active subscription using the original filter object, or pass '*' to clear all.
+   */
+  unsubscribe(filter: SubscriptionFilter | '*') {
+    if (filter === '*') {
+      this.activeSubscriptions.clear();
+      if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+        this.socket.send(JSON.stringify({ type: 'Unsubscribe', payload: { topic: '*' } }));
+      }
+      return;
+    }
+
+    const topic = filter.topic || hashSubscription(filter);
+    this.activeSubscriptions.delete(topic);
+
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify({ type: 'Unsubscribe', payload: { topic } }));
+    }
+  }
+
+  private _sendSubscribe(topic: string, filter: SubscriptionFilter) {
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
       this.socket.send(
         JSON.stringify({
           type: 'Subscribe',
           payload: {
+            topic: topic,
             collection_id: filter.collectionId,
             record_id: filter.recordId,
             event_type: filter.eventType,
@@ -1700,6 +1786,7 @@ export class ApexKitRealtimeWSClient {
  *
  * Server-Sent Events are ideal for read-only streams where you don't
  * need to send data back to the server (e.g., news feeds, logs).
+ * SSE natively handles HTTP reconnection under the hood.
  *
  * --------------------------------------------
  * 1. Initialize & Connect
@@ -1708,13 +1795,10 @@ export class ApexKitRealtimeWSClient {
  * @example
  * const sse = new ApexKitRealtimeSSEClient('http://localhost:5000');
  *
- * // Connect to specific channel
  * // Connect with in-memory collection and data filtering
  * sse.connect({
- *   channel: "room_123",       // Filters for tenant_id::room_123
- *   eventName: "NewMessage",    // Optional: Filter specific event type
- *   collection: "posts",
- *   filter: { status: "published", views: { $gt: 100 } }
+ *   collection: "orders",
+ *   filter: { status: "completed", total: { $gte: 100 } }
  * });
  *
  * --------------------------------------------
