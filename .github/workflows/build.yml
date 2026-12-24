@@ -300,4 +300,7 @@ jobs:
           name: Release ${{ github.ref_name }}
           generate_release_notes: true
           draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          # Betas are the only releases here, so a prerelease flag would push the
+          # newest build below a nine-month-old dev tag on the releases page.
+          prerelease: false
+          make_latest: true
