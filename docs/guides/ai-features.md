@@ -56,3 +56,21 @@ ApexKit combines **Tantivy** (keyword search) with **Vector search** to provide 
 const results = await realtime.search('products', 'red sneakers', 5);
 ```
 This returns results in milliseconds as the user types, using the combined power of full-text and semantic indexing.
+
+## 6. A Worked Example: Documentation Search
+
+ApexKit ships its own documentation as a collection, which makes the whole pipeline visible in
+one place. On startup the binary embeds `docs/`, seeds the read-only `_docs` collection
+(`file_path`, `title`, vectorized `content`) and queues embeddings only for files that are new
+or changed.
+
+```bash
+curl -X POST http://localhost:5000/api/v1/webhook/apexkit-docs \
+  -H "Content-Type: application/json" \
+  -d '{"query": "how are policies compiled to SQL?", "limit": 3}'
+```
+
+The `apexkit-docs` script embeds the query, calls `searchVector` on `_docs` and falls back to
+the Tantivy index when the node has no embedder, which is the same hybrid strategy you would
+use for a product catalogue. Copy it as a starting point: see
+[Documentation Search](../reference/docs-search.md).

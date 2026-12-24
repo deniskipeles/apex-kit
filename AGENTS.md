@@ -79,7 +79,7 @@ for markdown-only work — it would block the PR forever.
 | `check` | 2 | `cargo check --workspace --all-targets` | **hard gate** |
 | `check` | 3 | `cargo test --workspace --no-fail-fast` | **hard gate** |
 | `pysuite` | 4 | `cargo build -p apexkit-cli` (debug) | **hard gate** |
-| `pysuite` | 5 | `pytest -q` (137 tests, `APEXKIT_BIN=target/debug/apexkit-cli`) | **hard gate** |
+| `pysuite` | 5 | `pytest -q` (144 tests, `APEXKIT_BIN=target/debug/apexkit-cli`) | **hard gate** |
 
 Stages 1–3 are sequential steps of one job: each fails the job, so a later stage never runs
 on a broken earlier one. `pysuite` declares `needs: check`, so it only runs after the `check`
@@ -209,7 +209,7 @@ rules with blanket `eslint-disable`. Nothing in CI catches a UI regression.
 
 ## 7. Python suite (CI only, debug binary)
 
-`apexkit_tools/test/pysuite/` holds 137 pytest tests that drive a **prebuilt** binary: they
+`apexkit_tools/test/pysuite/` holds 144 pytest tests that drive a **prebuilt** binary: they
 copy it to a temp dir, boot it on a free port, and hit the HTTP API. `conftest.py` never
 builds anything — it takes `--bin`, `APEXKIT_BIN`, or a default path.
 
@@ -334,14 +334,14 @@ memory, and the workflow frees disk and caches the registry plus `target/` betwe
 - `crates/apexkit-vector` — Candle + `ort` embedding/vector index.
 - `admin-ui/` (`apex-kit/admin-ui/*`) — React 19 + Vite + Tailwind dashboard; all checks run
   locally (§6); `dist/` is copied into `static/dashboard/` and embedded with `rust-embed`.
-- `apexkit_tools/test/pysuite/` — 137 pytest tests that boot a prebuilt binary (CI only, §7).
+- `apexkit_tools/test/pysuite/` — 144 pytest tests that boot a prebuilt binary (CI only, §7).
 - `.github/workflows/openhands-dev.yml` — the pipeline (§3).
 - `.github/workflows/cargo-fmt-patch.yml` — manual formatter that returns a patch (§4).
 - `.github/workflows/build.yml` — release builds on `v*` tags only. Not a debug tool.
 - `.github/workflows/lockfile.yml` — resolves the dependency graph and uploads
   `Cargo.lock`; the only way the lock is ever regenerated (§12).
-- `README.md`, `contributing.md`, `admin-ui/README.md`, `docs/usage/*`, `docs/sdk/*` — the
-  documentation surface (§14).
+- `README.md`, `contributing.md`, `admin-ui/README.md`, `docs/**` — the documentation
+  surface (§14). `docs/README.md` is the map of every page.
 - `docs/v0_1_0/` — frozen snapshot of the integer-ID release. Never edit it.
 
 ## 14. Documentation surface
@@ -354,8 +354,14 @@ promises the old behaviour in the same commit.
 | `README.md` | product pitch, quickstart, API-doc endpoints, tests & CI | a user-visible feature, endpoint or workflow changes |
 | `contributing.md` | setup, branch strategy, coding guidelines, testing, PR checklist | the pipeline, formatting or test commands change |
 | `admin-ui/README.md` | dashboard dev loop, checks, `static/dashboard` embedding | frontend scripts or asset wiring change |
-| `docs/usage/*` | REST/GraphQL/realtime/storage/multi-tenancy/AI, per-framework guides | an API contract or documented behaviour changes |
-| `docs/usage/query-engine.md` | the ApexQuery v2 dialect: dispatch rule, sources, filters, aggregates, windows, CTEs, expands, limits, v1 migration | a v2 field, operator, limit or exec-mode rule changes |
+| `docs/README.md` | the page map: every section and page with a one-line summary | a page is added, moved, renamed or retired |
+| `docs/getting-started/*` | install, first collection, dashboard tour, deployment | onboarding or deployment steps change |
+| `docs/guides/*` | REST/GraphQL/realtime/storage/multi-tenancy/AI/tenancy, the query dialect, internals | an API contract or documented behaviour changes |
+| `docs/guides/query-engine.md` | the ApexQuery v2 dialect: dispatch rule, sources, filters, aggregates, windows, CTEs, expands, limits, v1 migration | a v2 field, operator, limit or exec-mode rule changes |
+| `docs/api/*` | REST, GraphQL and the JavaScript SDK | a route, resolver or SDK call changes |
+| `docs/frameworks/*` | React, Vue, Svelte and Angular integration | a client-side auth or data-fetch pattern changes |
+| `docs/examples/*` | complete app walkthroughs | a documented app pattern stops working |
+| `docs/reference/*` | CLI surface, `_docs` search, BaaS comparisons | a subcommand, flag, the docs pipeline or a comparison claim changes |
 | `docs/scripting-engine/*` | the scripting runtime: lifecycle, every global, Node modules, network guard, limits, migration | anything in `crates/apexkit-core/src/scripting/` changes |
 | `docs/sdk/*` | typed SDK reference (`apex.collection(...)` and friends) | an SDK method, option or operator changes |
 | `crates/apexkit-vector/guide.md` | vector crate internals and caveats | embedding models or the index change |
@@ -508,7 +514,7 @@ SQLite backend dispatches on `is_v2_query`.
   `1=0` masks rows instead of failing the request.
 - **Expressions** use `json_extract(alias._data,'$.field')` so the partial expression
   indexes still apply, and numeric fields are `CAST(... AS REAL)` before comparison.
-- **User-facing contract** — `docs/usage/query-engine.md`. Its `json` blocks are parsed by
+- **User-facing contract** — `docs/guides/query-engine.md`. Its `json` blocks are parsed by
   `documented_examples_parse` in `ast.rs`, so changing a payload shape without updating the
   guide fails `cargo test`.
 
@@ -578,7 +584,7 @@ policy into a whitelist. Both are host suffixes and both apply to root scripts.
 Remote `import "http(s)://…"` gets the literal-host check only
 (`guard_remote_url`): `ureq` resolves and follows redirects itself, so that path
 has no DNS or per-hop guard. Known gap, documented in
-`docs/usage/edge-functions.md`.
+`docs/guides/edge-functions.md`.
 
 Unit tests live in `http.rs::net_policy_tests`; end-to-end coverage (virtual
 modules, blocked modules, blocked schemes, BOM handling) is in
@@ -652,9 +658,10 @@ the runner has MSVC, and mingw was only ever a workaround for cross-compiling fr
 ## 19. Embedded docs and the apexkit-docs webhook
 
 `crates/apexkit-api/src/docs_embed.rs` embeds `docs/**/*.md` with `rust-embed`
-(`#[folder = "../../docs/"]`, relative to the crate). `seed_docs` in
-`crates/apexkit-api/src/lib.rs` runs on a detached task right after the job queue
-starts, so it never delays HTTP binding:
+(`#[folder = "../../docs/"]`, relative to the crate). `docs/README.md` is the page map:
+every section and page with a one-line summary, so a new page is added there first.
+`seed_docs` in `crates/apexkit-api/src/lib.rs` runs on a detached task right after the
+job queue starts, so it never delays HTTP binding:
 
 - It creates the reserved `_docs` collection (`file_path` unique, `title`,
   `content` vectorized) with `read: public` and `create/update/delete: admin`.
@@ -685,3 +692,10 @@ Things that bite:
 - `Response` bodies that are strings are sent verbatim; objects get
   `application/json` from the API layer. Headers set in the script are honoured,
   lowercased.
+- Moving a page changes its `_docs.file_path`, and the next boot prunes the old row
+  and re-embeds the new one. That is the intended behaviour, not a leak: the diff
+  keeps `file_path` as the identity.
+- `docs/` is force-synced to the public download repo without `AGENTS.md`,
+  `contributing.md` or the source tree, so a link out of `docs/` resolves in the
+  repository and 404s on the mirror. Keep them to source pointers and put the
+  user-facing path in prose.
