@@ -55,7 +55,7 @@ Run this checklist every time. Steps 1 and 2 are the ones agents skip and regret
 | --- | --- | --- | --- |
 | 1 | Any `.rs` file | Format via §4 **before** committing. Formatting is part of committing, not part of fixing a red build. | Pipeline stage 1 (`cargo fmt --check`) |
 | 2 | Anything in `admin-ui/` | `npm run lint`, `npx tsc --noEmit`, `npm run build` (§6) | Nothing in CI — you are the gate |
-| 3 | `apexkit_tools/packages/**` (JS SDK, CLI) | `npm run lint` then `npm run build` in the package directory | Nothing in CI — you are the gate |
+| 3 | `apexkit_tools/packages/**` (JS SDK, CLI) | `npm run lint`, `npm test`, `npm run build` in the package directory | Nothing in CI — you are the gate |
 | 4 | Tests | Read §8 first; any failure is yours, the stage is a hard gate | Pipeline stage 3 |
 | 5 | `apexkit_tools/test/pysuite/` | Expect them to run in stage 5 only | `pysuite` job |
 | 6 | Only docs/YAML | Nothing to run | — |
