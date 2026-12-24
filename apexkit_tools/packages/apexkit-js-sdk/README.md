@@ -200,6 +200,7 @@ try {
 ```bash
 npm install
 npm run lint    # tsc --noEmit
+npm run test    # builds, then runs node --test against dist/
 npm run build   # tsup -> dist/index.js, dist/index.cjs, dist/index.d.ts
 ```
 

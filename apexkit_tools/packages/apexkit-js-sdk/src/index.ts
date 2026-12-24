@@ -1653,9 +1653,12 @@ export class ApexKitRealtimeWSClient {
    */
   subscribe(filter: SubscriptionFilter): () => void {
     const topic = filter.topic || hashSubscription(filter);
+    // An equivalent filter resolves to the same topic; re-sending it would open a
+    // second server-side subscription and deliver every event twice.
+    const isNewTopic = !this.activeSubscriptions.has(topic);
     this.activeSubscriptions.set(topic, filter);
-    
-    if (this.isConnected) {
+
+    if (isNewTopic && this.isConnected) {
       this._sendSubscribe(topic, filter);
     }
 
