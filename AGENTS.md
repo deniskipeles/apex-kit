@@ -25,6 +25,7 @@ Read §1 and §2 before touching anything. Everything else is reference.
 16. [Query engine v2](#16-query-engine-v2)
 17. [Scripting sandbox](#17-scripting-sandbox-node-compatibility-and-the-network-guard)
 18. [Releases](#18-releases)
+19. [Embedded docs and the apexkit-docs webhook](#19-embedded-docs-and-the-apexkit-docs-webhook)
 
 ## 1. Hard rules
 
@@ -647,3 +648,40 @@ the runner has MSVC, and mingw was only ever a workaround for cross-compiling fr
   no longer scans host fonts, so images are identical on every OS. If the download fails it
   warns and falls back to the host's first family; a "Roboto unavailable" warning means
   `fonts.gstatic.com` was unreachable, not a broken build.
+
+## 19. Embedded docs and the apexkit-docs webhook
+
+`crates/apexkit-api/src/docs_embed.rs` embeds `docs/**/*.md` with `rust-embed`
+(`#[folder = "../../docs/"]`, relative to the crate). `seed_docs` in
+`crates/apexkit-api/src/lib.rs` runs on a detached task right after the job queue
+starts, so it never delays HTTP binding:
+
+- It creates the reserved `_docs` collection (`file_path` unique, `title`,
+  `content` vectorized) with `read: public` and `create/update/delete: admin`.
+- The sync is a diff: unchanged files are skipped, changed ones are rewritten,
+  files no longer in the binary are deleted. `Job::GenerateEmbedding` is queued
+  only when the content changed or `has_vector` is false for the active text
+  model, so restarts do not re-embed the corpus.
+- Existing rows are snapshotted before any delete. Paginating while pruning shifts
+  offsets and silently skips rows.
+
+`seed_default_scripts` seeds `apexkit-docs` (`visibility: public`) in place of the
+old `apex-auth-roles` placeholder, which it deletes if present. `GET` on
+`/api/v1/webhook/apexkit-docs` returns usage text, `POST {query, limit?}` returns
+ranked matches from `$ai.embed` + `$db.records.searchVector("_docs", ...)`, and it
+falls back to `$db.records.instantSearch` when the node has no embedder.
+
+Things that bite:
+
+- `$db` is registered in `DbMode::Scoped`, so `$db.records.*` take
+  `(collection, ...)`. `$root.db` is `DbMode::Root` and takes a leading context id
+  (`"root"`, `tenant:<id>`, `sandbox:<id>`) instead. Mixing the two silently
+  resolves the wrong arguments.
+- `QueryBuilder` treats a `from` starting with `_` as a raw system table. That is
+  fine for `$db.records.*` and `/collections/_docs/*`, which resolve by name, but
+  `$db.query({ from: "_docs" })` will not work.
+- `Request.json()` in the QuickJS shim returns `{}` on malformed JSON instead of
+  throwing, so validate fields rather than relying on a parse error.
+- `Response` bodies that are strings are sent verbatim; objects get
+  `application/json` from the API layer. Headers set in the script are honoured,
+  lowercased.

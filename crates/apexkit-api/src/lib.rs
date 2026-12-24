@@ -1,6 +1,7 @@
 pub mod api;
 pub mod backup;
 pub mod context;
+pub mod docs_embed;
 pub mod dto;
 pub mod graphql;
 pub mod hooks;
@@ -28,9 +29,15 @@ use apexkit_core::{
     cache::CachedDb,
     database::{
         sqlite::connections::a_new_database_connection,
-        traits::{CollectionStore, SearchStore, VectorStore},
+        traits::{CollectionStore, RecordStore, SearchStore, VectorStore},
     },
-    models::{ChangesetEvent, ai::CreateActionReq, script::CreateScriptReq},
+    models::{
+        ChangesetEvent,
+        ai::CreateActionReq,
+        schema::{CollectionPolicies, CollectionSchema, FieldDefinition, FieldType},
+        script::CreateScriptReq,
+    },
+    query::QueryOptions,
     security::vault::{MasterKey, Vault},
     storage::StorageBackend,
     workers as jobs,
@@ -41,6 +48,8 @@ use async_graphql::dataloader::DataLoader;
 use async_graphql::dynamic::{Field, FieldFuture, Object, Schema, TypeRef};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use moka::future::Cache;
+use serde_json::json;
+use std::collections::HashMap;
 use std::env;
 use std::sync::Arc;
 use tokio::sync::{RwLock, broadcast};
@@ -413,6 +422,16 @@ pub async fn start(port: u16) {
     });
 
     let job_queue = jobs::start_background_worker(job_context, vault.clone());
+
+    // Embedded docs are synced through the worker queue so embedding never blocks server binding.
+    let docs_db: Arc<dyn Db> = cached_db.clone();
+    let docs_queue = job_queue.clone();
+    tokio::spawn(async move {
+        if let Err(e) = seed_docs(docs_db, docs_queue).await {
+            tracing::error!("Failed to seed _docs collection: {}", e);
+        }
+    });
+
     let (tx, _rx) = broadcast::channel::<apexkit_core::realtime::DbEvent>(100);
 
     let storage: Arc<dyn StorageBackend> = Arc::new(api::storage::DynamicStorage::new(
@@ -772,34 +791,415 @@ async fn seed_ai_actions(db: &impl Db) -> Result<(), Box<dyn std::error::Error +
     Ok(())
 }
 
+const DOCS_COLLECTION: &str = "_docs";
+
+fn docs_field(
+    r#type: FieldType,
+    required: bool,
+    ose_indexed: bool,
+    sql_indexed: bool,
+    vectorize: bool,
+    position: i32,
+    uid: &str,
+    unique: Option<bool>,
+) -> FieldDefinition {
+    FieldDefinition {
+        r#type,
+        required,
+        default: None,
+        ose_indexed,
+        sql_indexed,
+        vectorize,
+        auto: false,
+        position,
+        uid: uid.to_string(),
+        unique,
+        min: None,
+        max: None,
+        min_length: None,
+        max_length: None,
+        pattern: None,
+        options: None,
+        mime_types: None,
+        max_size: None,
+        dimension: None,
+        relation_to: None,
+    }
+}
+
+/// Read-only reference store for the documentation embedded in the binary.
+fn build_docs_schema() -> CollectionSchema {
+    let mut fields = HashMap::new();
+
+    fields.insert(
+        "file_path".to_string(),
+        docs_field(
+            FieldType::String,
+            true,
+            true,
+            true,
+            false,
+            0,
+            "docs_file_path",
+            Some(true),
+        ),
+    );
+    fields.insert(
+        "title".to_string(),
+        docs_field(
+            FieldType::String,
+            true,
+            true,
+            false,
+            false,
+            1,
+            "docs_title",
+            None,
+        ),
+    );
+    fields.insert(
+        "content".to_string(),
+        docs_field(
+            FieldType::Text,
+            true,
+            true,
+            false,
+            true,
+            2,
+            "docs_content",
+            None,
+        ),
+    );
+
+    CollectionSchema {
+        fields,
+        policies: CollectionPolicies {
+            read: "public".to_string(),
+            create: "admin".to_string(),
+            update: "admin".to_string(),
+            delete: "admin".to_string(),
+        },
+        relations: HashMap::new(),
+        field_history: HashMap::new(),
+        composite_unique: vec![],
+    }
+}
+
+/// First `# Heading` in the Markdown, else a humanized file stem.
+fn extract_doc_title(file_path: &str, content: &str) -> String {
+    for line in content.lines() {
+        if let Some(heading) = line.trim().strip_prefix("# ") {
+            let heading = heading.trim();
+            if !heading.is_empty() {
+                return heading.to_string();
+            }
+        }
+    }
+    std::path::Path::new(file_path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(file_path)
+        .replace(['-', '_'], " ")
+}
+
+/// Syncs the embedded Markdown docs into `_docs`: inserts new files, updates changed
+/// ones, prunes deleted ones, and queues embedding/index jobs only when needed.
+async fn seed_docs(
+    db: Arc<dyn Db>,
+    queue: jobs::JobQueue,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let schema = build_docs_schema();
+
+    let col_id = match db
+        .list_collections()
+        .await?
+        .into_iter()
+        .find(|c| c.name == DOCS_COLLECTION)
+    {
+        Some(existing) => existing.id,
+        None => {
+            tracing::info!("Seeding collection: {}", DOCS_COLLECTION);
+            db.create_collection(DOCS_COLLECTION, &Some(schema.clone()), None)
+                .await?
+        }
+    };
+
+    let model = apexkit_vector::get_current_text_model();
+
+    // Snapshot existing rows before deleting any: paginating while pruning would
+    // shift the offsets and skip rows.
+    let mut existing: HashMap<String, (i64, serde_json::Value)> = HashMap::new();
+    let mut offset = 0u64;
+    loop {
+        let page = db
+            .list_records(
+                col_id,
+                QueryOptions {
+                    limit: Some(500),
+                    offset: Some(offset),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        if page.items.is_empty() {
+            break;
+        }
+        offset += page.items.len() as u64;
+        for rec in page.items {
+            if let Some(path) = rec.data.get("file_path").and_then(|v| v.as_str()) {
+                existing.insert(path.to_string(), (rec.id, rec.data.clone()));
+            }
+        }
+    }
+
+    let mut inserted = 0usize;
+    let mut updated = 0usize;
+    let mut embedded = 0usize;
+
+    for raw_path in docs_embed::EmbeddedDocs::iter() {
+        let file_path = raw_path.replace('\\', "/");
+        if !file_path.ends_with(".md") {
+            continue;
+        }
+        let Some(file) = docs_embed::EmbeddedDocs::get(file_path.as_str()) else {
+            continue;
+        };
+        let content = String::from_utf8_lossy(&file.data).into_owned();
+        if content.trim().is_empty() {
+            continue;
+        }
+        let title = extract_doc_title(&file_path, &content);
+        let payload = json!({
+            "file_path": file_path,
+            "title": title,
+            "content": content,
+        });
+
+        let (record_id, changed) = match existing.remove(&file_path) {
+            Some((record_id, data)) => {
+                let changed = data.get("title").and_then(|v| v.as_str()) != Some(title.as_str())
+                    || data.get("content").and_then(|v| v.as_str()) != Some(content.as_str());
+                if changed {
+                    db.update_record(col_id, record_id, &payload).await?;
+                    updated += 1;
+                }
+                (record_id, changed)
+            }
+            None => {
+                let record_id = db.create_record(col_id, &payload).await?;
+                inserted += 1;
+                (record_id, true)
+            }
+        };
+
+        let has_vector = db
+            .has_vector(col_id, record_id, "content", &model)
+            .await
+            .unwrap_or(false);
+
+        if changed || !has_vector {
+            queue
+                .enqueue(jobs::Job::GenerateEmbedding {
+                    tenant_id: None,
+                    collection_id: col_id,
+                    record_id,
+                    field_name: "content".to_string(),
+                    content: content.clone(),
+                    content_type: "text".to_string(),
+                    model: model.clone(),
+                })
+                .await;
+            embedded += 1;
+        }
+
+        if changed {
+            queue
+                .enqueue(jobs::Job::IndexRecord {
+                    tenant_id: None,
+                    collection_id: col_id,
+                    record_id,
+                    data: payload,
+                    schema: schema.clone(),
+                })
+                .await;
+        }
+    }
+
+    let pruned = existing.len();
+    for (path, (record_id, _)) in existing {
+        if let Err(e) = db.delete_record(col_id, record_id).await {
+            tracing::warn!("Failed to prune stale doc '{}': {}", path, e);
+        }
+    }
+
+    tracing::info!(
+        "_docs sync complete: {} inserted, {} updated, {} pruned, {} embeddings queued (model '{}')",
+        inserted,
+        updated,
+        pruned,
+        embedded,
+        model
+    );
+
+    Ok(())
+}
+
+const DOCS_SCRIPT_NAME: &str = "apexkit-docs";
+
+const DOCS_SCRIPT_CODE: &str = r##"
+const USAGE = `ApexKit docs vector search
+==========================
+
+Endpoints (both paths hit the same handler):
+  GET  /api/v1/webhook/apexkit-docs     alias: /api/v1/run/apexkit-docs
+  POST /api/v1/webhook/apexkit-docs     alias: /api/v1/run/apexkit-docs
+
+GET returns this usage text as text/plain.
+POST returns ranked matches from the embedded documentation collection.
+
+POST body (application/json):
+  {
+    "query": "how do RLS policies compile to SQL?",  // required, non-empty string
+    "limit": 3                                        // optional, 1..20, default 3
+  }
+
+POST response (application/json):
+  {
+    "query": "...",
+    "limit": 3,
+    "mode": "vector",        // "keyword" when the embedder is unavailable
+    "count": 3,
+    "results": [
+      {
+        "id": 12,
+        "file_path": "usage/auth.md",
+        "title": "Authentication",
+        "score": 0.8742,     // cosine similarity, higher is closer
+        "distance": 0.5016,  // raw L2 distance, null in keyword mode
+        "content": "..."
+      }
+    ]
+  }
+
+Examples:
+  curl http://localhost:5000/api/v1/webhook/apexkit-docs
+  curl -X POST http://localhost:5000/api/v1/webhook/apexkit-docs \\
+    -H "Content-Type: application/json" \\
+    -d '{"query":"how does vector search work","limit":3}'
+`;
+
+const TEXT = { "Content-Type": "text/plain; charset=utf-8" };
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+function shape(record, score, distance) {
+  return {
+    id: record.id,
+    file_path: record.data?.file_path ?? "",
+    title: record.data?.title ?? "",
+    score: Number(score.toFixed(4)),
+    distance: distance === null ? null : Number(distance.toFixed(4)),
+    content: record.data?.content ?? "",
+  };
+}
+
+export default async function (req) {
+  const method = (req.method || "GET").toUpperCase();
+
+  if (method === "GET") {
+    return new Response(USAGE, { status: 200, headers: TEXT });
+  }
+
+  if (method !== "POST") {
+    return new Response("Method Not Allowed. Use GET or POST.", {
+      status: 405,
+      headers: { ...TEXT, Allow: "GET, POST" },
+    });
+  }
+
+  let body = {};
+  try {
+    body = (await req.json()) || {};
+  } catch (e) {
+    body = {};
+  }
+
+  const query = typeof body.query === "string" ? body.query.trim() : "";
+  if (!query) {
+    return new Response(
+      { error: "Missing required field 'query' (non-empty string). Send GET for usage." },
+      { status: 400, headers: JSON_HEADERS }
+    );
+  }
+
+  const requested = Number(body.limit === undefined || body.limit === null ? 3 : body.limit);
+  const limit = Number.isFinite(requested)
+    ? Math.min(Math.max(Math.trunc(requested), 1), 20)
+    : 3;
+
+  let mode = "vector";
+  let results = [];
+
+  try {
+    const queryVector = await $ai.embed(query);
+    const matches = await $db.records.searchVector("_docs", "content", queryVector, limit);
+    results = (matches || []).map(([record, distance]) => {
+      const d = Number(distance) || 0;
+      // Embeddings are L2-normalized, so cosine similarity is 1 - d^2 / 2.
+      return shape(record, 1 - (d * d) / 2, d);
+    });
+  } catch (e) {
+    // No embedder on this node: fall back to the Tantivy keyword index.
+    mode = "keyword";
+    try {
+      const hits = await $db.records.instantSearch("_docs", query, limit);
+      for (const hit of hits || []) {
+        try {
+          const record = await $db.records.get("_docs", hit.id);
+          if (record) results.push(shape(record, Number(hit.score) || 0, null));
+        } catch (inner) {
+          // Skip a single unreadable hit rather than failing the whole search.
+        }
+      }
+    } catch (fallbackError) {
+      // Both backends are down (index still warming up): report instead of 500.
+      return new Response(
+        { query, limit, mode, count: 0, results: [], error: String(fallbackError) },
+        { status: 200, headers: JSON_HEADERS }
+      );
+    }
+  }
+
+  return new Response(
+    { query, limit, mode, count: results.length, results },
+    { status: 200, headers: JSON_HEADERS }
+  );
+}
+"##;
+
 async fn seed_default_scripts(
     db: &impl Db,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let script_name = "apex-auth-roles";
-
-    if db.get_script_by_name(script_name).await?.is_none() {
-        tracing::info!("Seeding default script: {}", script_name);
-
-        let code = r#"
-export default async function(req) {
-  return new Response({ 
-      roles: ["user", "admin", "editor"] 
-  });
-}
-"#
-        .trim()
-        .to_string();
+    if db.get_script_by_name(DOCS_SCRIPT_NAME).await?.is_none() {
+        tracing::info!("Seeding default script: {}", DOCS_SCRIPT_NAME);
 
         db.create_script(CreateScriptReq {
-            name: script_name.to_string(),
+            name: DOCS_SCRIPT_NAME.to_string(),
             trigger_type: "manual".to_string(),
             target_collection: None,
             active: true,
-            visibility: "private".to_string(),
+            visibility: "public".to_string(),
             metadata: None,
-            code,
+            code: DOCS_SCRIPT_CODE.trim().to_string(),
         })
         .await?;
     }
+
+    // `apexkit-docs` supersedes the placeholder roles script on databases seeded
+    // before the swap.
+    if let Some(legacy) = db.get_script_by_name("apex-auth-roles").await? {
+        tracing::info!("Removing superseded seed script: apex-auth-roles");
+        db.delete_script(legacy.id).await?;
+    }
+
     Ok(())
 }
