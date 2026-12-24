@@ -1,6 +1,6 @@
 # Developer Guide: ApexKit Backup & Restoration CLI
 
-This document outlines how to use the built-in command-line interface (CLI) to backup, migrate, and restore data across both your **Root (System)** and **Tenant** environments. 
+This document outlines how to use the built-in command-line interface (CLI) to backup, migrate, and restore data across both your **Root (System)** and **Tenant** environments. The other subcommands (`user`, `data`, `wasm`) are covered in the [CLI reference](../reference/cli.md). 
 
 Under the hood, the Backup CLI compresses data using `tar` and `gzip`, preserving directories, permissions, and database files.
 

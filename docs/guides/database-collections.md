@@ -4,24 +4,42 @@ ApexKit uses a schema-driven approach to data management. This guide covers how 
 
 ## Collections Overview
 
-A **Collection** is a grouping of records that share the same schema. ApexKit supports two main types of collections:
-1. **Base Collections**: Standard data storage.
-2. **Auth Collections**: Specialized collections for managing users and authentication.
+A **Collection** is a named group of records that share one schema. Every collection is the
+same kind of object: a table with a JSON schema, a policy set and its own REST, GraphQL and
+realtime surface. Users are records too, in the collections the auth layer manages.
 
 ## Schema Fields
 
-ApexKit supports a wide variety of field types:
+`schema.fields` maps a field name to a definition. `type` is one of the values below
+(`crates/apexkit-core/src/database/models/schema.rs::FieldType`); unknown values are rejected
+when the collection is created.
 
-| Type | Description |
-| :--- | :--- |
-| `Text` | Standard string. |
-| `Number` | Integers or floats. |
-| `Bool` | Boolean values. |
-| `Date` | ISO 8601 timestamps. |
-| `JSON` | Arbitrary nested objects. |
-| `Relation` | Links to records in other collections. |
-| `File` | References to uploaded files. |
-| `Vector` | High-dimensional arrays for AI semantic search. |
+| `type` | Stored as | Type-specific options |
+| :--- | :--- | :--- |
+| `string` | short text | `min_length`, `max_length`, `pattern` |
+| `text` | long text | `min_length`, `max_length`, `pattern`, `vectorize` |
+| `number` | integer or float | `min`, `max` |
+| `boolean` | `true` / `false` | — |
+| `email` | text, validated as an address | `min_length`, `max_length` |
+| `url` | text, validated as a URL | `min_length`, `max_length` |
+| `date` | ISO 8601 string | — |
+| `select` | string constrained to `options` | `options` |
+| `json` | arbitrary object or array | — |
+| `file` | stored file reference | `mime_types`, `max_size` |
+| `blob` | base64 payload | `mime_types`, `max_size` |
+| `relation` | record id in another collection | `relation_to` |
+| `owner` | user id, filled automatically | `relation_to`, `auto` |
+| `vector` | array of floats | `dimension`, `vectorize` |
+| `geopoint` | `{ "lat": 40.7, "lng": -74.0 }` | — |
+
+Every definition also accepts `required`, `default`, `unique`, `position` and `uid`. Two
+index flags decide what the engine can do with the field:
+
+- `ose_indexed` — Tantivy full-text index, used by `/search` and `/instant-search`.
+- `sql_indexed` — B-tree index in `data.db`, used for filtering and sorting.
+
+Set `vectorize: true` on a `text` field to have ApexKit embed its content automatically; see
+[AI Features](ai-features.md).
 
 ## Managing Collections
 

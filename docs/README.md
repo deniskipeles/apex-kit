@@ -27,7 +27,7 @@ the repository and the running API agree.
 | [`api/`](api/) | REST, GraphQL and the JavaScript SDK | 3 |
 | [`frameworks/`](frameworks/) | React, Vue, Svelte and Angular integration | 4 |
 | [`examples/`](examples/) | complete app walkthroughs built on the API | 12 |
-| [`reference/`](reference/) | documentation search, BaaS comparisons | 2 |
+| [`reference/`](reference/) | CLI, documentation search, BaaS comparisons | 3 |
 | [`scripting-engine/`](scripting-engine/README.md) | the QuickJS runtime: lifecycle, globals, Node modules, network guard, limits | 7 |
 | [`sdk/`](sdk/README.md) | typed SDK reference for `apex.collection(...)` and friends | 8 |
 | [`v0_1_0/`](v0_1_0/README.md) | frozen snapshot of the integer-ID release. Read-only history | 31 |
@@ -95,6 +95,7 @@ the repository and the running API agree.
 
 | Page | What it covers |
 | :--- | :--- |
+| [cli.md](reference/cli.md) | every subcommand and flag of the single binary |
 | [docs-search.md](reference/docs-search.md) | the `_docs` collection and the `apexkit-docs` webhook |
 | [comparisons.md](reference/comparisons.md) | how ApexKit compares with hosted BaaS platforms |
 

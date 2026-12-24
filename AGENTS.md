@@ -361,7 +361,7 @@ promises the old behaviour in the same commit.
 | `docs/api/*` | REST, GraphQL and the JavaScript SDK | a route, resolver or SDK call changes |
 | `docs/frameworks/*` | React, Vue, Svelte and Angular integration | a client-side auth or data-fetch pattern changes |
 | `docs/examples/*` | complete app walkthroughs | a documented app pattern stops working |
-| `docs/reference/*` | `_docs` search, BaaS comparisons | the docs pipeline or a comparison claim changes |
+| `docs/reference/*` | CLI surface, `_docs` search, BaaS comparisons | a subcommand, flag, the docs pipeline or a comparison claim changes |
 | `docs/scripting-engine/*` | the scripting runtime: lifecycle, every global, Node modules, network guard, limits, migration | anything in `crates/apexkit-core/src/scripting/` changes |
 | `docs/sdk/*` | typed SDK reference (`apex.collection(...)` and friends) | an SDK method, option or operator changes |
 | `crates/apexkit-vector/guide.md` | vector crate internals and caveats | embedding models or the index change |
