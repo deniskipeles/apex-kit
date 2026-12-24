@@ -1,5 +1,5 @@
 // =========================== /teamspace/studios/this_studio/apex/apex-kit/admin-ui/src/features/users/pages/UsersListPage.tsx ===========================
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, Edit, Trash2, Users, Search, Code, RefreshCw } from 'lucide-react';
 import { Button, Input, Badge } from '../../../components/ui/Elements';
 import { DataGrid } from '../../../components/data/DataGrid';
@@ -31,32 +31,31 @@ export const UsersListPage = () => {
 
   const { toast } = useToast();
 
+  // Only the newest request may write state; typing can leave several in flight.
+  const requestId = useRef(0);
+
   const fetchUsers = useCallback(async () => {
+    const id = ++requestId.current;
     setIsLoading(true);
     try {
       const res = await usersService.list(page, perPage, search);
+      if (id !== requestId.current) return;
       setUsers(res.items);
       setTotalItems(res.total);
     } catch {
+      if (id !== requestId.current) return;
       toast('Failed to fetch users', 'error');
     } finally {
-      setIsLoading(false);
+      if (id === requestId.current) setIsLoading(false);
     }
   }, [page, perPage, search, toast]);
 
-  // Debounce Search
+  // One fetch per change of page, perPage or search. Typing is debounced, paging
+  // is not — hence the conditional delay rather than a second effect.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setPage(1); // Reset to page 1 on search
-      fetchUsers();
-    }, 500);
+    const timer = setTimeout(fetchUsers, search ? 500 : 0);
     return () => clearTimeout(timer);
-  }, [search, fetchUsers, setPage]);
-
-  // Trigger when page changes
-  useEffect(() => {
-    fetchUsers();
-  }, [page, fetchUsers]);
+  }, [fetchUsers, search]);
 
   const handleSave = async (data: Partial<AuthUser>) => {
     try {
@@ -180,7 +179,10 @@ export const UsersListPage = () => {
               placeholder="Search users..."
               className="pl-9 w-full md:w-64 bg-background/50"
               value={search}
-              onChange={(e: InputChangeEvent) => setSearch(e.target.value)}
+              onChange={(e: InputChangeEvent) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
             />
           </div>
           <Button

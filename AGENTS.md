@@ -188,24 +188,28 @@ npm run build          # proves the bundle still builds
 There is no unit-test runner (`npm test` does not exist). "Tested" means lint + typecheck +
 build.
 
-**Baseline on `main` (2026-12-17) — lint and typecheck are already red:**
+**Baseline on `main` (2026-12-24) — all three checks are green:**
 
 | Check | Baseline | Notes |
 | --- | --- | --- |
-| `npm run build` | **passes** | The reliable gate, ~5 s |
-| `npm run lint` | **fails**: 11 errors, 566 warnings | Mostly `no-case-declarations`; `--max-warnings 0` makes warnings fatal |
-| `npx tsc --noEmit` | **fails**: 26 errors | Concentrated in `src/lib/apiClient.ts` |
+| `npm run build` | **passes** | Vite only, ~5 s |
+| `npm run lint` | **passes** | `--max-warnings 0`, so any warning is a failure |
+| `npx tsc --noEmit` | **passes** | The `build` script does not typecheck; this is the only gate |
 
-So the bar is **no new problems**, not a clean run:
+The bar is a clean run: fix what you introduce, and never silence rules with blanket
+`eslint-disable`. Nothing in CI catches a UI regression.
 
-```bash
-npm run lint > /tmp/lint.after 2>&1; npx tsc --noEmit > /tmp/tsc.after 2>&1
-grep -cE '^\s+[0-9]+:[0-9]+\s+error' /tmp/lint.after   # must not exceed 11
-grep -c 'error TS' /tmp/tsc.after                      # must not exceed 26
-```
+Two traps that cost a debugging session each:
 
-Fix what you introduce. Do not clear the backlog in an unrelated change, and never silence
-rules with blanket `eslint-disable`. Nothing in CI catches a UI regression.
+- **Unstable setters loop fetches.** `usePagination` used to return a fresh `goToPage` on
+  every render, so a page that listed `setPage` in an effect dependency re-armed the effect
+  on *every* render — `UsersListPage` refetched the user list every 500 ms forever. The hook
+  now `useCallback`s its setters; keep it that way, and never put a value you write inside the
+  effect back into that effect's dependencies.
+- **One effect, not two.** `UsersListPage` had a "debounce search" effect and a "page
+  changed" effect that both called the same fetch. Now a single effect keyed on the memoised
+  fetcher debounces typing (`search ? 500 : 0`) and fetches paging immediately; resetting the
+  page on a keystroke lives in `onChange`, where it cannot feed the effect.
 
 ## 7. Python suite (CI only, debug binary)
 
