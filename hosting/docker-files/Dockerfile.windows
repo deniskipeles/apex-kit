@@ -7,7 +7,11 @@ WORKDIR C:\\app
 SHELL ["powershell", "-Command", "$ErrorActionPreference = 'Stop';"]
 
 # Download your Windows release binary
-RUN Invoke-WebRequest -Uri "https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-pc-windows-msvc.zip" -OutFile "apexkit.zip"; \
+ARG VERSION=v0.1.0-beta.4
+ARG FLAVOR=perf
+
+# Release assets carry a flavour suffix: `perf` or `small`.
+RUN Invoke-WebRequest -Uri "https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-pc-windows-msvc-${FLAVOR}.zip" -OutFile "apexkit.zip"; \
     Expand-Archive -Path "apexkit.zip" -DestinationPath "C:\\app"; \
     Remove-Item "apexkit.zip"
 

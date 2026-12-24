@@ -4,8 +4,13 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Default version if not overridden by .env or exported environment
-ARG VERSION=latest
+# Pinned to a published tag: `releases/latest` skips prereleases, so a floating
+# default would resolve to an unrelated older build.
+ARG VERSION=v0.1.0-beta.4
+# Release assets carry a flavour suffix: `perf` (ONNX/Candle) or `small`.
+ARG FLAVOR=perf
 ENV VERSION=${VERSION}
+ENV FLAVOR=${FLAVOR}
 
 # 1. Install dependencies
 # - procps: provides pgrep/pkill and coreutils tail for process supervision
@@ -28,11 +33,11 @@ WORKDIR /app
 ENV PATH="/app:$PATH"
 
 # 2. Pre-download baseline binary at build time (defaults to latest or specified ARG)
-RUN VER="${VERSION:-latest}" && \
+RUN VER="${VERSION}" && FLAV="${FLAVOR:-perf}" && \
     if [ "$VER" = "latest" ]; then \
-      URL="https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-unknown-linux-gnu.tar.gz"; \
+      URL="https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-unknown-linux-gnu-${FLAV}.tar.gz"; \
     else \
-      URL="https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-gnu.tar.gz"; \
+      URL="https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-gnu-${FLAV}.tar.gz"; \
     fi && \
     echo "Downloading ApexKit (${VER})..." && \
     curl -fL -o /tmp/apexkit.tar.gz "$URL" && \
@@ -47,12 +52,13 @@ RUN mkdir -p storage/system storage/tenants storage/sandboxes storage/backups
 # 4. Run with dynamic port, .env / export VERSION resolution, and clean supervisor
 CMD ["sh", "-c", "\
 if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
-VER=\"${VERSION:-latest}\"; \
+VER=\"${VERSION}\"; \
+FLAV=\"${FLAVOR:-perf}\"; \
 if [ ! -f /app/apexkit ] || [ \"$(cat /app/.version 2>/dev/null)\" != \"$VER\" ]; then \
   if [ \"$VER\" = \"latest\" ]; then \
-    URL=\"https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-unknown-linux-gnu.tar.gz\"; \
+    URL=\"https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-unknown-linux-gnu-${FLAV}.tar.gz\"; \
   else \
-    URL=\"https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-gnu.tar.gz\"; \
+    URL=\"https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-gnu-${FLAV}.tar.gz\"; \
   fi; \
   echo \"[Init] Fetching ApexKit (${VER}) from .env / export...\"; \
   curl -fL -o /tmp/apexkit.tar.gz \"$URL\" && tar -xzf /tmp/apexkit.tar.gz -C /app && chmod +x /app/apexkit && echo \"$VER\" > /app/.version && rm -f /tmp/apexkit.tar.gz || echo \"[Warning] Failed to fetch ${VER}, using existing binary\"; \
