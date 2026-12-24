@@ -10,6 +10,16 @@ use apexkit_vector::{
     models::qwen_embed,
 };
 use candle_core::{DType, Device, Tensor};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+/// Model-identity tests read and write process-wide env vars, so they must not
+/// overlap: cargo runs the tests in this binary on parallel threads.
+fn env_lock() -> MutexGuard<'static, ()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 // ---------------------------------------------------------------------------
 // EmbeddingModelConfig presets
@@ -80,12 +90,13 @@ fn custom_config_round_trips_all_fields() {
 }
 
 // ---------------------------------------------------------------------------
-// Model-identity helpers (pure env reads)
+// Model-identity helpers (env reads, serialized by env_lock)
 // ---------------------------------------------------------------------------
 
 #[test]
 fn text_model_identity_defaults_to_minilm() {
-    // SAFETY: single-threaded test process; no other thread reads this env here.
+    let _guard = env_lock();
+    // SAFETY: `env_lock` serializes every test that touches this variable.
     unsafe { std::env::remove_var("APEXKIT_VECTOR_TEXT_MODEL") };
     let id = get_current_text_model();
     assert_eq!(id, "sentence-transformers/all-MiniLM-L6-v2@main");
@@ -93,6 +104,7 @@ fn text_model_identity_defaults_to_minilm() {
 
 #[test]
 fn text_model_identity_honours_env_selection() {
+    let _guard = env_lock();
     unsafe { std::env::set_var("APEXKIT_VECTOR_TEXT_MODEL", "bge-small") };
     assert_eq!(get_current_text_model(), "BAAI/bge-small-en-v1.5@main");
 
@@ -110,6 +122,7 @@ fn text_model_identity_honours_env_selection() {
 
 #[test]
 fn text_model_identity_custom_reads_custom_env() {
+    let _guard = env_lock();
     unsafe { std::env::set_var("APEXKIT_VECTOR_TEXT_MODEL", "custom") };
     unsafe { std::env::set_var("APEXKIT_VECTOR_CUSTOM_REPO", "acme/embed") };
     unsafe { std::env::set_var("APEXKIT_VECTOR_CUSTOM_REV", "v2") };
@@ -125,6 +138,7 @@ fn text_model_identity_custom_reads_custom_env() {
 
 #[test]
 fn vision_model_identity_has_three_segments() {
+    let _guard = env_lock();
     unsafe { std::env::remove_var("APEXKIT_VISION_MODEL") };
     let id = get_current_vision_model();
     let parts: Vec<&str> = id.split(':').collect();
@@ -140,6 +154,7 @@ fn vision_model_identity_has_three_segments() {
 
 #[test]
 fn vision_model_identity_candle_siglip2_legacy() {
+    let _guard = env_lock();
     unsafe { std::env::set_var("APEXKIT_VISION_MODEL", "candle-siglip2") };
     let id = get_current_vision_model();
     assert!(id.starts_with("candle-siglip2:"), "got {id}");
