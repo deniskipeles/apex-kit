@@ -211,7 +211,7 @@ When you are ready to share your code:
    * [ ] `cargo fmt --all -- --check` passes (locally, or via the fmt-patch workflow).
    * [ ] The GitHub Actions run for my branch is green: formatting, `cargo check`, the Rust test suite and the Python suite (§7).
    * [ ] If I changed the frontend, `npm run lint`, `npx tsc --noEmit` and `npm run build` pass in `admin-ui/`, and I copied `admin-ui/dist/*` into `static/dashboard/` if the maintainer workflow expects committed assets.
-   * [ ] I have updated the relevant documentation (`README.md`, `contributing.md`, `docs/usage/`, `docs/sdk/`) and OpenAPI annotations (`utoipa`).
+   * [ ] I have updated the relevant documentation (`README.md`, `contributing.md`, `docs/`) and OpenAPI annotations (`utoipa`).
    * [ ] I have not made the suite look green by adding `#[ignore]`, deleting assertions or loosening them silently.
 
 ### Review Process

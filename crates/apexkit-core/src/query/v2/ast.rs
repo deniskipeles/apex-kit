@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn documented_examples_parse() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/usage/query-engine.md");
+            .join("../../docs/guides/query-engine.md");
         let doc = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
 

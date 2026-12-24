@@ -90,7 +90,7 @@ the examples above readable. Record ids are integers as well (`INTEGER PRIMARY K
 ## Advanced Query Endpoint
 
 Two dialects share this endpoint. `POST /api/v1/query` always runs
-[Query Engine v2](query-engine.md); `POST /api/v1/collections/{id}/query` accepts both and
+[Query Engine v2](../guides/query-engine.md); `POST /api/v1/collections/{id}/query` accepts both and
 picks v2 whenever the payload carries a v2 marker (`collection`, `filter`, `groupBy`,
 `orderBy`, `aggregate`, `window`, `queries`, `expand`, …). The guide explains the dispatch
 rule and the migration path.
@@ -142,6 +142,20 @@ tokens of four or more characters.
 Results are ordered by cosine distance, nearest first. Text and image queries are embedded
 locally, so no external API key is involved.
 
+## Webhooks and Scripts
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `ANY` | `/webhook/{script_name}` | Invoke a script by name with the incoming request. |
+| `ANY` | `/webhook/{script_name}/{*subpath}` | Same, plus a trailing path the script can read. |
+| `ANY` | `/run/{script_name}[/{*subpath}]` | Alias of `/webhook/…`, kept for older integrations. |
+
+Every method routes to the script, so one hook can serve a `POST` from Stripe and a `GET`
+from a browser. ApexKit seeds a single built-in script, `apexkit-docs`, which searches the
+documentation embedded in the binary: `GET` returns usage text, `POST {query, limit?}` returns
+ranked pages. See [Documentation Search](../reference/docs-search.md) and
+[Edge Functions](../guides/edge-functions.md).
+
 ## Relations
 
 | Method | Endpoint | Description |
@@ -161,7 +175,7 @@ locally, so no external API key is involved.
 | `POST`, `PATCH`, `HEAD`, `DELETE` | `/storage/upload/tus[/{upload_id}]` | Tus 1.0.0 resumable uploads. |
 | `POST` | `/admin/storage/test` | Probe the configured S3 credentials. |
 
-See [File Storage](./file-storage.md) for keys, folders and overwrite behaviour.
+See [File Storage](../guides/file-storage.md) for keys, folders and overwrite behaviour.
 
 ## System & Documentation Endpoints
 

@@ -14,7 +14,7 @@ built from LLRT primitives. This directory is the reference for that runtime.
 | [migration-guide.md](migration-guide.md) | Porting from Node, Cloudflare Workers, or Hono, and the traps to expect |
 
 For the HTTP surface that invokes scripts, see
-[`docs/usage/edge-functions.md`](../usage/edge-functions.md). For GraphQL
+[`docs/guides/edge-functions.md`](../guides/edge-functions.md). For GraphQL
 resolvers, see [`docs/v0_1_0/custom-graphql-resolvers.md`](../v0_1_0/custom-graphql-resolvers.md).
 
 ## Mental model

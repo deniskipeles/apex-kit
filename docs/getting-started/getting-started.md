@@ -101,8 +101,23 @@ By default, new collections are restricted. To allow public reading:
 
 Now anyone can fetch your posts without an API key or authentication.
 
+## 7. Ask the Binary About Itself
+
+Every page in `docs/` is compiled into the binary and indexed on startup, so the instance you
+just started can answer questions about its own API:
+
+```bash
+curl -s http://localhost:5000/api/v1/webhook/apexkit-docs \
+  -H "Content-Type: application/json" \
+  -d '{"query": "how do I make a collection publicly readable?", "limit": 3}'
+```
+
+`GET` on the same URL prints the usage text. See
+[Documentation Search](../reference/docs-search.md) for the payload shape and the ranking
+rules.
+
 ## Next Steps
 
-- Explore the **[SDK Reference](./javascript-sdk.md)**.
-- Learn about **[Edge Functions](./edge-functions.md)** for custom logic.
-- See how to use **[GraphQL](./graphql-api.md)** with ApexKit.
+- Explore the **[SDK Reference](../api/javascript-sdk.md)**.
+- Learn about **[Edge Functions](../guides/edge-functions.md)** for custom logic.
+- See how to use **[GraphQL](../api/graphql-api.md)** with ApexKit.

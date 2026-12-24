@@ -41,6 +41,8 @@ The built-in AI Architect allows you to describe your application in natural lan
 
 ## Next Steps
 
-- **[Getting Started](./getting-started.md)**: Install and run your first ApexKit instance.
-- **[Framework Guides](./framework-react.md)**: Learn how to integrate ApexKit with your favorite frontend framework.
-- **[App Examples](./examples-overview.md)**: Explore 10+ real-world app architectures built on ApexKit.
+- **[Getting Started](getting-started.md)**: Install and run your first ApexKit instance.
+- **[Framework Guides](../frameworks/react.md)**: Learn how to integrate ApexKit with your favorite frontend framework.
+- **[App Examples](../examples/README.md)**: Explore 10+ real-world app architectures built on ApexKit.
+- **[Documentation Search](../reference/docs-search.md)**: Query this documentation from code
+  through the built-in `_docs` collection and the `apexkit-docs` webhook.

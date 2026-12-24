@@ -159,7 +159,7 @@ await $db.records.getVector("orders", "abc123");
 `$apex.tenant(id)` and `$apex.sandbox(id)` switch context and are **root-only**;
 they throw `Access Denied: Root scope required for context switching.` otherwise.
 
-Query syntax is documented in [`docs/usage/query-engine.md`](../usage/query-engine.md).
+Query syntax is documented in [`docs/guides/query-engine.md`](../guides/query-engine.md).
 
 ### `$fs`, `$files`, `$zip`
 

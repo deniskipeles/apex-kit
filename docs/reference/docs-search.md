@@ -80,7 +80,7 @@ The same data is reachable through the normal record and vector APIs:
 
 ```bash
 # Filter by path
-curl "http://localhost:5000/api/v1/collections/_docs/records?filter={\"file_path\":\"usage/edge-functions.md\"}"
+curl "http://localhost:5000/api/v1/collections/_docs/records?filter={\"file_path\":\"guides/edge-functions.md\"}"
 
 # Semantic search with a text query
 curl -X POST http://localhost:5000/api/v1/collections/_docs/search-vector-with-text \
