@@ -26,10 +26,12 @@ ENV HOME=/home/user
 WORKDIR $HOME/app
 
 # 3. Download latest ApexKit release from GitHub
-RUN echo "Downloading latest public release archive..." && \
-    LATEST_URL=$(curl -s https://api.github.com/repos/deniskipeles/apex-kit/releases/latest | \
-    jq -r '.assets[] | select(.name | contains("linux-gnu.tar.gz")) | .browser_download_url') && \
-    curl -L -o apexkit.tar.gz "$LATEST_URL" && \
+ARG VERSION=v0.1.0-beta.4
+ARG FLAVOR=perf
+
+RUN echo "Downloading ApexKit ${VERSION} (${FLAVOR})..." && \
+    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-gnu-${FLAVOR}.tar.gz" && \
+    curl -fL -o apexkit.tar.gz "$URL" && \
     tar -xzf apexkit.tar.gz && \
     chmod +x apexkit && \
     rm apexkit.tar.gz
