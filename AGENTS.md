@@ -632,9 +632,18 @@ legacy local path. Do not run either of them here.
 
 The two glibc targets are pinned to `ubuntu-24.04` on purpose: a binary's minimum glibc is
 whatever the runner has, and building on `ubuntu-latest` (26.04) produced archives that need
-`GLIBC_2.43` and die on `ubuntu:24.04` with `version 'GLIBC_2.43' not found`. Every Linux
-Dockerfile ships the **musl** archive instead — it is fully static, so it runs on any distro
-and survives a live upgrade. Never point a Linux image at `-linux-gnu`.
+`GLIBC_2.43` and die on `ubuntu:24.04` with `version 'GLIBC_2.43' not found`. That is why the
+runner is pinned: image `FROM ubuntu:24.04` can only use a gnu archive built on <= 24.04.
+
+Which archive each image ships:
+
+- `hosting/apexkit-host-free/hf` uses `-linux-gnu`: Hugging Face needs the default-feature
+  build for the ONNX perf engine, and musl is `--no-default-features` (Candle only).
+- every other Linux image uses `-linux-musl`: static, so it boots on any distro and survives
+  a live upgrade without a glibc check.
+
+If you move an image to gnu, its base image glibc must be >= the runner's, and the release
+must have been built with the pinned runner.
 
 Assets are named `apexkit-<target>-<perf|small>.<ext>`, so the README table and the release
 must agree on the triple. Windows moved from `-windows-gnu` to `-windows-msvc` with beta.3:

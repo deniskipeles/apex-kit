@@ -81,20 +81,20 @@ compiled on its own native runner (Ubuntu, ARM Ubuntu, macOS, Windows) by
 
 | Operating System | Architecture | Build Flavor | Size | Download |
 | :--- | :--- | :--- | :--- | :--- |
-| **Linux (glibc, needs glibc ≥ 2.43)** | `x86_64` | **Performant (ONNX)** | 37 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-gnu-perf.tar.gz) |
-| **Linux (glibc, needs glibc ≥ 2.43)** | `x86_64` | **Small Size (ONNX)** | 30 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-gnu-small.tar.gz) |
-| **Linux (static musl, any distro)** | `x86_64` | **Performant (Candle)** | 27 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-musl-perf.tar.gz) |
-| **Linux (static musl, any distro)** | `x86_64` | **Small Size (Candle)** | 21 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-musl-small.tar.gz) |
-| **Linux (static musl, ARM64)** | `aarch64` | **Performant (Candle)** | 26 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-unknown-linux-musl-perf.tar.gz) |
-| **Linux (static musl, ARM64)** | `aarch64` | **Small Size (Candle)** | 20 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-unknown-linux-musl-small.tar.gz) |
-| **macOS (Apple Silicon)** | `arm64 (M1-M4)`| **Performant (Candle)** | 22 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-apple-darwin-perf.tar.gz) |
-| **macOS (Apple Silicon)** | `arm64 (M1-M4)`| **Small Size (Candle)** | 18 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-apple-darwin-small.tar.gz) |
-| **macOS (Intel)** | `x86_64` | **Performant (Candle)** | 25 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-apple-darwin-perf.tar.gz) |
-| **macOS (Intel)** | `x86_64` | **Small Size (Candle)** | 20 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-apple-darwin-small.tar.gz) |
-| **Windows** | `x86_64` | **Performant (Candle)** | 23 MB | [Download `.zip`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-pc-windows-msvc-perf.zip) |
-| **Windows** | `x86_64` | **Small Size (Candle)** | 17 MB | [Download `.zip`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-pc-windows-msvc-small.zip) |
+| **Linux (glibc, needs glibc ≥ 2.43)** | `x86_64` | **Performant (ONNX)** | 37 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-x86_64-unknown-linux-gnu-perf.tar.gz) |
+| **Linux (glibc, needs glibc ≥ 2.43)** | `x86_64` | **Small Size (ONNX)** | 30 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-x86_64-unknown-linux-gnu-small.tar.gz) |
+| **Linux (static musl, any distro)** | `x86_64` | **Performant (Candle)** | 27 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-x86_64-unknown-linux-musl-perf.tar.gz) |
+| **Linux (static musl, any distro)** | `x86_64` | **Small Size (Candle)** | 21 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-x86_64-unknown-linux-musl-small.tar.gz) |
+| **Linux (static musl, ARM64)** | `aarch64` | **Performant (Candle)** | 26 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-aarch64-unknown-linux-musl-perf.tar.gz) |
+| **Linux (static musl, ARM64)** | `aarch64` | **Small Size (Candle)** | 20 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-aarch64-unknown-linux-musl-small.tar.gz) |
+| **macOS (Apple Silicon)** | `arm64 (M1-M4)`| **Performant (Candle)** | 22 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-aarch64-apple-darwin-perf.tar.gz) |
+| **macOS (Apple Silicon)** | `arm64 (M1-M4)`| **Small Size (Candle)** | 18 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-aarch64-apple-darwin-small.tar.gz) |
+| **macOS (Intel)** | `x86_64` | **Performant (Candle)** | 25 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-x86_64-apple-darwin-perf.tar.gz) |
+| **macOS (Intel)** | `x86_64` | **Small Size (Candle)** | 20 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-x86_64-apple-darwin-small.tar.gz) |
+| **Windows** | `x86_64` | **Performant (Candle)** | 23 MB | [Download `.zip`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-x86_64-pc-windows-msvc-perf.zip) |
+| **Windows** | `x86_64` | **Small Size (Candle)** | 17 MB | [Download `.zip`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/apexkit-x86_64-pc-windows-msvc-small.zip) |
 
-*Verify download integrity using the official [SHA-256 Checksums](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/checksums.txt), or browse every asset on the [v0.1.0-beta.4 release page](https://github.com/deniskipeles/apex-kit/releases/tag/v0.1.0-beta.4).*
+*Verify download integrity using the official [SHA-256 Checksums](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.5/checksums.txt), or browse every asset on the [v0.1.0-beta.4 release page](https://github.com/deniskipeles/apex-kit/releases/tag/v0.1.0-beta.4).*
 
 ```bash
 # Linux / macOS
