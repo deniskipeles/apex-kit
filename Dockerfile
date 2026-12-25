@@ -6,7 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Default version if not overridden by .env or exported environment
 # Pinned to a published tag: `releases/latest` skips prereleases, so a floating
 # default would resolve to an unrelated older build.
-ARG VERSION=v0.1.0-beta.4
+ARG VERSION=v0.1.0-beta.5
 # Release assets carry a flavour suffix: `perf` (ONNX/Candle) or `small`.
 # The musl build is fully static; the gnu one is linked against the runner's
 # glibc (2.43) and refuses to start on any LTS base image.

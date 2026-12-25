@@ -22,11 +22,13 @@ RUN userdel -r ubuntu && useradd -m -u 1000 user
 WORKDIR /app
 
 # 3. Download & Extract ApexKit Binary
-ARG VERSION=v0.1.0-beta.4
+# gnu, not musl: only the default-feature build carries the ONNX perf engine.
+# It needs the runner glibc pinned in build.yml (ubuntu-24.04), not ubuntu-latest.
+ARG VERSION=v0.1.0-beta.5
 ARG FLAVOR=perf
 
 RUN echo "Downloading ApexKit ${VERSION} (${FLAVOR})..." && \
-    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-musl-${FLAVOR}.tar.gz" && \
+    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-gnu-${FLAVOR}.tar.gz" && \
     echo "URL: $URL" && \
     curl -fL -o apexkit.tar.gz "$URL" && \
     tar -xzf apexkit.tar.gz && \

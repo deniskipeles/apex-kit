@@ -28,7 +28,7 @@ ENV PATH="$HOME/app:$PATH"
 WORKDIR $HOME/app
 
 # 3. Download latest ApexKit release from GitHub
-ARG VERSION=v0.1.0-beta.4
+ARG VERSION=v0.1.0-beta.5
 ARG FLAVOR=perf
 
 RUN echo "Downloading ApexKit ${VERSION} (${FLAVOR})..." && \

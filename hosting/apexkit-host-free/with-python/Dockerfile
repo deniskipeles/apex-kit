@@ -33,7 +33,7 @@ ENV PATH="$HOME/app:$HOME/venv/bin:$PATH"
 RUN pip install --no-cache-dir flask boto3
 
 # 4. Download latest ApexKit release from GitHub (using the native glibc binary)
-ARG VERSION=v0.1.0-beta.4
+ARG VERSION=v0.1.0-beta.5
 ARG FLAVOR=perf
 
 RUN echo "Downloading ApexKit ${VERSION} (${FLAVOR})..." && \
