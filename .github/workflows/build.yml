@@ -199,9 +199,13 @@ jobs:
           echo "CMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/msvc-runtime.cmake" >> "$GITHUB_ENV"
           rm -rf target/release/build/protobuf-src target/release-small/build/protobuf-src
 
+      # Pinned, not `stable`: rustc 1.101.0 started emitting -mfix-cortex-a53-843419
+      # for aarch64, which zig 0.13's clang rejects ("Unknown Clang option"), so
+      # every aarch64-musl job failed to link. Bump this together with zig.
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.100.1
           targets: ${{ matrix.triple }}
 
       - name: Install zig for musl targets
