@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tar \
     rsync \
     bash \
+    procps \
     && rm -rf /var/lib/apt/lists/*
 
 # 2. Delete the pre-created 'ubuntu' user (UID 1000) and create your custom 'user' (UID 1000)
@@ -25,17 +26,22 @@ ARG VERSION=v0.1.0-beta.4
 ARG FLAVOR=perf
 
 RUN echo "Downloading ApexKit ${VERSION} (${FLAVOR})..." && \
-    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-gnu-${FLAVOR}.tar.gz" && \
+    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-musl-${FLAVOR}.tar.gz" && \
     echo "URL: $URL" && \
     curl -fL -o apexkit.tar.gz "$URL" && \
     tar -xzf apexkit.tar.gz && \
-    mv apexkit /usr/local/bin/apexkit && \
-    chmod +x /usr/local/bin/apexkit && \
+    mkdir -p /app/bin && \
+    mv apexkit /app/bin/apexkit && \
+    chmod +x /app/bin/apexkit && \
+    ln -sf /app/bin/apexkit /usr/local/bin/apexkit && \
     rm apexkit.tar.gz
 
 # 4. Setup directories
 # /app/storage is the fast ephemeral NVMe
 # /data/storage is the mounted persistent storage provided by HF
+# The binary lives in /app/bin because /admin/system/upgrade stages the new build
+# next to the running executable and renames it over the top; /usr/local/bin is
+# root-owned, so the swap would fail with EACCES for user 1000.
 RUN mkdir -p /app/storage /data/storage && \
     chown -R user:user /app /data
 

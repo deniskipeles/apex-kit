@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     python3-venv \
     bash \
+    procps \
     && rm -rf /var/lib/apt/lists/*
 
 # 2. Create non-root user (Required for Hugging Face, safe for Render/Koyeb)
@@ -28,7 +29,7 @@ WORKDIR $HOME/app
 
 # 3. Set up Python environment
 RUN python3 -m venv $HOME/venv
-ENV PATH="$HOME/venv/bin:$PATH"
+ENV PATH="$HOME/app:$HOME/venv/bin:$PATH"
 RUN pip install --no-cache-dir flask boto3
 
 # 4. Download latest ApexKit release from GitHub (using the native glibc binary)
@@ -36,7 +37,7 @@ ARG VERSION=v0.1.0-beta.4
 ARG FLAVOR=perf
 
 RUN echo "Downloading ApexKit ${VERSION} (${FLAVOR})..." && \
-    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-gnu-${FLAVOR}.tar.gz" && \
+    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-musl-${FLAVOR}.tar.gz" && \
     curl -fL -o apexkit.tar.gz "$URL" && \
     tar -xzf apexkit.tar.gz && \
     chmod +x apexkit && \

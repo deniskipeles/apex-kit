@@ -123,6 +123,6 @@ if __name__ == '__main__':
         if sys.argv[1] == '--restore':
             perform_restore()
         elif sys.argv[1] == '--serve':
-            app.run(host='127.0.0.1', port=5000)
+            app.run(host='127.0.0.1', port=int(os.getenv('BACKUP_API_PORT', '8000')))
     else:
         print("Use --restore or --serve")

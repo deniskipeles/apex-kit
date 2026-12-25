@@ -1,7 +1,7 @@
 FROM alpine:3.19
 
 # Default version if not overridden by .env or exported environment
-ARG VERSION=v0.1.0-beta.1
+ARG VERSION=v0.1.0-beta.4
 ENV VERSION=${VERSION}
 
 # 1. Install dependencies
@@ -12,10 +12,10 @@ WORKDIR /app
 
 ENV PATH="/app:$PATH"
 
-# 2. Pre-download baseline binary at build time (defaults to v0.1.0-beta.1)
-RUN VER="${VERSION:-v0.1.0-beta.1}" && \
-    echo "Downloading ApexKit release archive from Hugging Face (${VER})..." && \
-    URL="https://huggingface.co/datasets/kipeles/apexkit-releases/resolve/main/${VER}/apexkit-x86_64-unknown-linux-musl-perf.tar.gz?download=true" && \
+# 2. Pre-download baseline binary at build time (defaults to v0.1.0-beta.4)
+RUN VER="${VERSION:-v0.1.0-beta.4}" && \
+    echo "Downloading ApexKit release archive (${VER})..." && \
+    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-musl-perf.tar.gz" && \
     curl -fL -o /tmp/apexkit.tar.gz "$URL" && \
     echo "Extracting binary..." && \
     tar -xzf /tmp/apexkit.tar.gz -C /app && \
@@ -30,9 +30,9 @@ RUN mkdir -p storage/system storage/tenants storage/sandboxes storage/backups
 # 4. Run with dynamic port, .env persistence, and zero-duplicate supervisor
 CMD ["sh", "-c", "\
 if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
-VER=\"${VERSION:-v0.1.0-beta.1}\"; \
+VER=\"${VERSION:-v0.1.0-beta.4}\"; \
 if [ ! -f /app/apexkit ] || [ \"$(cat /app/.version 2>/dev/null)\" != \"$VER\" ]; then \
-  URL=\"https://huggingface.co/datasets/kipeles/apexkit-releases/resolve/main/${VER}/apexkit-x86_64-unknown-linux-musl-perf.tar.gz?download=true\"; \
+  URL=\"https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-musl-perf.tar.gz\"; \
   echo \"[Init] Fetching ApexKit (${VER}) from .env / export...\"; \
   curl -fL -o /tmp/apexkit.tar.gz \"$URL\" && tar -xzf /tmp/apexkit.tar.gz -C /app && chmod +x /app/apexkit && echo \"$VER\" > /app/.version && rm -f /tmp/apexkit.tar.gz || echo \"[Warning] Failed to fetch ${VER}, using existing binary\"; \
 fi; \

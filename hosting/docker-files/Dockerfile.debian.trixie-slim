@@ -8,6 +8,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 # default would resolve to an unrelated older build.
 ARG VERSION=v0.1.0-beta.4
 # Release assets carry a flavour suffix: `perf` (ONNX/Candle) or `small`.
+# The musl build is fully static; the gnu one is linked against the runner's
+# glibc (2.43) and refuses to start on any LTS base image.
 ARG FLAVOR=perf
 ENV VERSION=${VERSION}
 ENV FLAVOR=${FLAVOR}
@@ -24,9 +26,9 @@ ENV PATH="/app:$PATH"
 # 2. Pre-download baseline binary at build time
 RUN VER="${VERSION}" && FLAV="${FLAVOR:-perf}" && \
     if [ "$VER" = "latest" ]; then \
-      URL="https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-unknown-linux-gnu-${FLAV}.tar.gz"; \
+      URL="https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-unknown-linux-musl-${FLAV}.tar.gz"; \
     else \
-      URL="https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-gnu-${FLAV}.tar.gz"; \
+      URL="https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-musl-${FLAV}.tar.gz"; \
     fi && \
     echo "Downloading ApexKit (${VER})..." && \
     curl -fL -o /tmp/apexkit.tar.gz "$URL" && \
@@ -45,9 +47,9 @@ VER=\"${VERSION}\"; \
 FLAV=\"${FLAVOR:-perf}\"; \
 if [ ! -f /app/apexkit ] || [ \"$(cat /app/.version 2>/dev/null)\" != \"$VER\" ]; then \
   if [ \"$VER\" = \"latest\" ]; then \
-    URL=\"https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-unknown-linux-gnu-${FLAV}.tar.gz\"; \
+    URL=\"https://github.com/deniskipeles/apex-kit/releases/latest/download/apexkit-x86_64-unknown-linux-musl-${FLAV}.tar.gz\"; \
   else \
-    URL=\"https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-gnu-${FLAV}.tar.gz\"; \
+    URL=\"https://github.com/deniskipeles/apex-kit/releases/download/${VER}/apexkit-x86_64-unknown-linux-musl-${FLAV}.tar.gz\"; \
   fi; \
   echo \"[Init] Fetching ApexKit (${VER}) from .env / export...\"; \
   curl -fL -o /tmp/apexkit.tar.gz \"$URL\" && tar -xzf /tmp/apexkit.tar.gz -C /app && chmod +x /app/apexkit && echo \"$VER\" > /app/.version && rm -f /tmp/apexkit.tar.gz || echo \"[Warning] Failed to fetch ${VER}, using existing binary\"; \

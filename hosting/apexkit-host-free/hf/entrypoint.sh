@@ -63,8 +63,22 @@ echo "[App] Starting ApexKit on port ${PORT:-7860}..."
 apexkit --port ${PORT:-7860} &
 APP_PID=$!
 
-# Wait for the application to exit
-wait "$APP_PID"
+# Stay attached across live upgrades: the upgraded process swaps the binary and
+# spawns a replacement, so re-parent to the new PID instead of exiting and taking
+# the replacement down with the container.
+while true; do
+    # `wait` only works for children, and the replacement process is not one, so
+    # block on the PID via /proc instead.
+    tail --pid="$APP_PID" -f /dev/null 2>/dev/null
+    sleep 2
+    NEW_PID=$(pgrep -x apexkit | head -n 1)
+    if [ -n "$NEW_PID" ] && [ "$NEW_PID" != "$APP_PID" ]; then
+        echo "[Supervisor] Live upgrade handover complete. Supervising replacement (PID: $NEW_PID)"
+        APP_PID=$NEW_PID
+        continue
+    fi
+    break
+done
 
 # If the app crashes or exits naturally, do a final sync before the container dies
 echo "[App] Application exited. Syncing data before container stops..."

@@ -89,4 +89,18 @@ echo "⚡ [Stage 2] Starting ApexKit on port $BIND_PORT..."
 ./apexkit --port $BIND_PORT &
 APP_PID=$!
 
-wait "$APP_PID"
+# Follow the app across live upgrades: the replacement is a new PID, and
+# exiting here would kill it along with the container.
+while true; do
+    # `wait` only works for children, and the replacement process is not one, so
+    # block on the PID via /proc instead.
+    tail --pid="$APP_PID" -f /dev/null 2>/dev/null
+    sleep 2
+    NEW_PID=$(pgrep -x apexkit | head -n 1)
+    if [ -n "$NEW_PID" ] && [ "$NEW_PID" != "$APP_PID" ]; then
+        echo "🔄 [Supervisor] Live upgrade handover complete. Supervising replacement (PID: $NEW_PID)"
+        APP_PID=$NEW_PID
+        continue
+    fi
+    break
+done

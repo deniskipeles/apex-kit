@@ -59,16 +59,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Pinned, not ubuntu-latest: the runner's glibc becomes the binary's
+          # minimum, and ubuntu-latest (26.04) produced binaries that needed
+          # GLIBC_2.43 and refused to start on ubuntu:24.04 or Debian trixie.
           - triple: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-24.04
             profile: release
             tag: perf
             features: ""
             ext: ""
             archive: tar.gz
             tool: cargo build
+          # Pinned, not ubuntu-latest: the runner's glibc becomes the binary's
+          # minimum, and ubuntu-latest (26.04) produced binaries that needed
+          # GLIBC_2.43 and refused to start on ubuntu:24.04 or Debian trixie.
           - triple: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-24.04
             profile: release-small
             tag: small
             features: ""

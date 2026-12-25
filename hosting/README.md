@@ -60,7 +60,7 @@ This is an ultra-lightweight Alpine Linux deployment. It uses `mc` (MinIO Client
 ### Option 2: `with-python` (Required for Hugging Face Spaces)
 Hugging Face Spaces enforce strict environment rules (running as UID 1000) and often prefer Python environments for Machine Learning workflows. 
 
-Because HF Spaces can sleep randomly, this setup runs a tiny Flask server on port `5000` alongside ApexKit (running on HF's required port `7860`).
+Because HF Spaces can sleep randomly, this setup runs a tiny Flask server alongside ApexKit (running on HF's required port `7860`). The Flask listener binds `127.0.0.1:${BACKUP_API_PORT:-8000}`; it used to take `5000`, which collided with ApexKit whenever `PORT=5000` was set.
 
 **Deployment Steps:**
 1. Point Hugging Face to the `hosting/apexkit-host-free/with-python/Dockerfile`.

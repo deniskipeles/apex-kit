@@ -623,12 +623,18 @@ legacy local path. Do not run either of them here.
 
 | Target | Runner | Profile | Features | Archive |
 | --- | --- | --- | --- | --- |
-| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | release / release-small | default (ONNX) | `.tar.gz` |
+| `x86_64-unknown-linux-gnu` | `ubuntu-24.04` | release / release-small | default (ONNX) | `.tar.gz` |
 | `x86_64-unknown-linux-musl` | `ubuntu-latest` | release / release-small | `--no-default-features` | `.tar.gz` |
 | `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` | release / release-small | `--no-default-features` | `.tar.gz` |
 | `x86_64-pc-windows-msvc` | `windows-latest` | release / release-small | `--no-default-features` | `.zip` |
 | `aarch64-apple-darwin` | `macos-15` | release / release-small | `--no-default-features` | `.tar.gz` |
 | `x86_64-apple-darwin` | `macos-15-intel` | release / release-small | `--no-default-features` | `.tar.gz` |
+
+The two glibc targets are pinned to `ubuntu-24.04` on purpose: a binary's minimum glibc is
+whatever the runner has, and building on `ubuntu-latest` (26.04) produced archives that need
+`GLIBC_2.43` and die on `ubuntu:24.04` with `version 'GLIBC_2.43' not found`. Every Linux
+Dockerfile ships the **musl** archive instead — it is fully static, so it runs on any distro
+and survives a live upgrade. Never point a Linux image at `-linux-gnu`.
 
 Assets are named `apexkit-<target>-<perf|small>.<ext>`, so the README table and the release
 must agree on the triple. Windows moved from `-windows-gnu` to `-windows-msvc` with beta.3:

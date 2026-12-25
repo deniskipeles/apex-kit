@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \
     jq \
     ca-certificates \
+    procps \
     && rm -rf /var/lib/apt/lists/*
 
 # Install the official MinIO Client (mc) and symlink it to "minio-client" for script compatibility
@@ -23,6 +24,7 @@ RUN curl -L -o /usr/local/bin/mc https://dl.min.io/client/mc/release/linux-amd64
 RUN userdel -r ubuntu && useradd -m -u 1000 user
 USER user
 ENV HOME=/home/user
+ENV PATH="$HOME/app:$PATH"
 WORKDIR $HOME/app
 
 # 3. Download latest ApexKit release from GitHub
@@ -30,7 +32,7 @@ ARG VERSION=v0.1.0-beta.4
 ARG FLAVOR=perf
 
 RUN echo "Downloading ApexKit ${VERSION} (${FLAVOR})..." && \
-    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-gnu-${FLAVOR}.tar.gz" && \
+    URL="https://github.com/deniskipeles/apex-kit/releases/download/${VERSION}/apexkit-x86_64-unknown-linux-musl-${FLAVOR}.tar.gz" && \
     curl -fL -o apexkit.tar.gz "$URL" && \
     tar -xzf apexkit.tar.gz && \
     chmod +x apexkit && \

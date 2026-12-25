@@ -75,14 +75,18 @@ Download pre-built standalone binaries for your target architecture. Every binar
 compiled on its own native runner (Ubuntu, ARM Ubuntu, macOS, Windows) by
 [GitHub Actions](https://github.com/deniskipeles/apex-kit/blob/main/.github/workflows/build.yml):
 
+> **On Linux, prefer the musl build.** It is fully static and runs on any distro. The glibc
+> archives in this release were compiled on Ubuntu 26.04 and require `glibc >= 2.43`; on
+> `ubuntu:24.04` or Debian trixie they fail with `version 'GLIBC_2.43' not found`.
+
 | Operating System | Architecture | Build Flavor | Size | Download |
 | :--- | :--- | :--- | :--- | :--- |
-| **Linux (glibc / Ubuntu)** | `x86_64` | **Performant (ONNX)** | 37 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-gnu-perf.tar.gz) |
-| **Linux (glibc / Ubuntu)** | `x86_64` | **Small Size (ONNX)** | 30 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-gnu-small.tar.gz) |
-| **Linux (musl / Alpine)** | `x86_64` | **Performant (Candle)** | 27 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-musl-perf.tar.gz) |
-| **Linux (musl / Alpine)** | `x86_64` | **Small Size (Candle)** | 21 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-musl-small.tar.gz) |
-| **Linux (musl / ARM64)** | `aarch64` | **Performant (Candle)** | 26 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-unknown-linux-musl-perf.tar.gz) |
-| **Linux (musl / ARM64)** | `aarch64` | **Small Size (Candle)** | 20 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-unknown-linux-musl-small.tar.gz) |
+| **Linux (glibc, needs glibc ≥ 2.43)** | `x86_64` | **Performant (ONNX)** | 37 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-gnu-perf.tar.gz) |
+| **Linux (glibc, needs glibc ≥ 2.43)** | `x86_64` | **Small Size (ONNX)** | 30 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-gnu-small.tar.gz) |
+| **Linux (static musl, any distro)** | `x86_64` | **Performant (Candle)** | 27 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-musl-perf.tar.gz) |
+| **Linux (static musl, any distro)** | `x86_64` | **Small Size (Candle)** | 21 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-unknown-linux-musl-small.tar.gz) |
+| **Linux (static musl, ARM64)** | `aarch64` | **Performant (Candle)** | 26 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-unknown-linux-musl-perf.tar.gz) |
+| **Linux (static musl, ARM64)** | `aarch64` | **Small Size (Candle)** | 20 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-unknown-linux-musl-small.tar.gz) |
 | **macOS (Apple Silicon)** | `arm64 (M1-M4)`| **Performant (Candle)** | 22 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-apple-darwin-perf.tar.gz) |
 | **macOS (Apple Silicon)** | `arm64 (M1-M4)`| **Small Size (Candle)** | 18 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-aarch64-apple-darwin-small.tar.gz) |
 | **macOS (Intel)** | `x86_64` | **Performant (Candle)** | 25 MB | [Download `.tar.gz`](https://github.com/deniskipeles/apex-kit/releases/download/v0.1.0-beta.4/apexkit-x86_64-apple-darwin-perf.tar.gz) |
